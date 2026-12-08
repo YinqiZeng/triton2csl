@@ -18,8 +18,8 @@ Notes:
 
 | IDs | Upstream | Commit | License |
 |---|---|---|---|
-| `TP-xx` | [srush/Triton-Puzzles](https://github.com/srush/Triton-Puzzles) | `4d794ab` | Apache-2.0 (`../LICENSE.Triton-Puzzles`) |
-| `TB-xx` | [meta-pytorch/tritonbench](https://github.com/meta-pytorch/tritonbench/tree/main/tritonbench/operators) | `dd84454` | BSD-3-Clause (`../LICENSE.tritonbench`) |
+| `TP-xx` | [srush/Triton-Puzzles](https://github.com/srush/Triton-Puzzles) | `4d794ab` | Apache-2.0 (`../licenses/LICENSE.Triton-Puzzles`) |
+| `TB-xx` | [meta-pytorch/tritonbench](https://github.com/meta-pytorch/tritonbench/tree/main/tritonbench/operators) | `dd84454` | BSD-3-Clause (`../licenses/LICENSE.tritonbench`) |
 
 ## Adding a TritonBench operator
 

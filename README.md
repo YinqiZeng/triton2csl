@@ -21,7 +21,7 @@ triton2csl/
 ├── eval/             run every op on the simulator, collect results
 ├── results/          summary.csv
 ├── LICENSE           this repo (Apache-2.0)
-└── LICENSE.*         licenses of the upstream code
+└── licenses/         licenses of the upstream code
 ```
 
 IDs: `TP-xx` for a Triton-Puzzles puzzle (`TP-xx-yy` when one task covers puzzles xx to yy), `TB-xx` for TritonBench ops.
@@ -57,8 +57,8 @@ This repo is licensed under Apache-2.0 (`LICENSE`). It includes code adapted fro
 
 | From | License | File |
 |---|---|---|
-| [srush/Triton-Puzzles](https://github.com/srush/Triton-Puzzles) (Triton kernels, `TP-*`) | Apache-2.0 | `LICENSE.Triton-Puzzles` |
-| [meta-pytorch/tritonbench](https://github.com/meta-pytorch/tritonbench) (Triton kernels, `TB-*`) | BSD-3-Clause | `LICENSE.tritonbench` |
-| [Cerebras sdk-examples](https://github.com/Cerebras/sdk-examples) v2.10.0 (CSL templates) | Apache-2.0 | `LICENSE.cerebras-sdk-examples` |
+| [srush/Triton-Puzzles](https://github.com/srush/Triton-Puzzles) (Triton kernels, `TP-*`) | Apache-2.0 | `licenses/LICENSE.Triton-Puzzles` |
+| [meta-pytorch/tritonbench](https://github.com/meta-pytorch/tritonbench) (Triton kernels, `TB-*`) | BSD-3-Clause | `licenses/LICENSE.tritonbench` |
+| [Cerebras sdk-examples](https://github.com/Cerebras/sdk-examples) v2.10.0 (CSL templates) | Apache-2.0 | `licenses/LICENSE.cerebras-sdk-examples` |
 
 Files adapted from these keep the original copyright header and say what was changed.
