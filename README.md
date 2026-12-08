@@ -12,18 +12,32 @@ versions in `target_csl/`. Both are checked against the same input and expected-
 ## Layout
 
 ```
-ops.yaml              one entry per op: source, upstream commit, level, status, owner
-source_triton/
-  harness.py          runs a kernel on its test cases, writes the shared test data
-  <ID>/               kernel.py, reference.py, test.py, data/<case>/
-target_csl/
-  csl_harness.py      loads the shared test data, checks the CSL results
-  <ID>/v0_direct/     first working translation: layout.csl, pe_program.csl, run.py, commands.sh
-  <ID>/v1_optimized/  hand-optimized versions
-  <ID>/NOTES.md       Triton→CSL mapping, who did what, optimization log
-eval/                 run_all.sh (simulate everything), collect.py (→ results/summary.csv)
-results/              summary.csv
-LICENSE.*             licenses of the upstream repos the Triton code comes from
+triton2csl/
+├── ops.yaml                    one entry per op: source, upstream commit, level, status, owner
+├── source_triton/
+│   ├── harness.py              runs a kernel on its test cases, writes the shared test data
+│   └── <ID>/
+│       ├── kernel.py           the Triton kernel
+│       ├── reference.py        plain NumPy/PyTorch version of the op
+│       ├── test.py             test cases; runs the kernel and writes data/
+│       └── data/<case>/        inputs.npz, expected.npz, meta.json (shared with the CSL side)
+├── target_csl/
+│   ├── csl_harness.py          loads the shared test data, checks the CSL results
+│   └── <ID>/
+│       ├── NOTES.md            Triton→CSL mapping, who did what, optimization log
+│       ├── v0_direct/          first working translation
+│       │   ├── layout.csl
+│       │   ├── pe_program.csl
+│       │   ├── run.py
+│       │   └── commands.sh
+│       └── v1_optimized/       hand-optimized version(s), same files
+├── eval/
+│   ├── run_all.sh              build + simulate every op and case
+│   └── collect.py              gather results into results/summary.csv
+├── results/
+│   └── summary.csv
+├── LICENSE                     this repo (Apache-2.0)
+└── LICENSE.*                   licenses of the upstream code (Triton-Puzzles, TritonBench, Cerebras SDK examples)
 ```
 
 IDs: `TP-xx` for a Triton-Puzzles puzzle (`TP-xx-yy` when one task covers puzzles xx to yy), `TB-xx` for TritonBench ops.
