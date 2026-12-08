@@ -51,12 +51,6 @@ target_csl/TP-01-02_constant_add/v0_direct/commands.sh p02     # CSL: one case o
 eval/run_all.sh wse3                                        # CSL: every op, every case
 ```
 
-## Status
-
-| ID | Op | Source | v0_direct | v1_optimized |
-|---|---|---|---|---|
-| TP-01-02 | constant add | Triton-Puzzles p01 + p02 | 7/7 cases pass (wse3) | not started |
-
 ## License
 
 This repo is licensed under Apache-2.0 (`LICENSE`). It includes code adapted from:
