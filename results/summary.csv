@@ -1,0 +1,8 @@
+op,version,case,status,sim_cycles
+TP-01-02_constant_add,v0_direct,exact,PASS,3597
+TP-01-02_constant_add,v0_direct,large,PASS,7806
+TP-01-02_constant_add,v0_direct,odd,PASS,3882
+TP-01-02_constant_add,v0_direct,p01,PASS,4342
+TP-01-02_constant_add,v0_direct,p02,PASS,4706
+TP-01-02_constant_add,v0_direct,single,PASS,18066
+TP-01-02_constant_add,v0_direct,tiny,PASS,2594

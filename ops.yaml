@@ -1,0 +1,18 @@
+# One entry per op. Status: todo | triton_ready | csl_v0 | csl_optimized
+# owner: who wrote each side (human / ai / human+ai)
+# level: L1 single-PE or independent PEs, L2 one fabric stage, L3 custom routing/pipeline, L4 multi-phase collectives
+
+upstream:
+  triton_puzzles: {repo: https://github.com/srush/Triton-Puzzles, commit: 4d794abed02292081500ebf4b1e35cd5fc5fb019, license: Apache-2.0}
+  tritonbench:    {repo: https://github.com/meta-pytorch/tritonbench, commit: dd84454cbfc1c86e8bb330f5755c304fdc59ef0d, license: BSD-3-Clause}
+
+ops:
+  - id: TP-01-02
+    name: constant_add
+    source: triton_puzzles
+    upstream_path: Triton-Puzzles.ipynb (Puzzle 1 + Puzzle 2, constant add / constant add block)
+    level: L1
+    status: csl_v0
+    owner: {triton: upstream, csl_v0: human+ai}
+    cases: [p01, p02, exact, single, odd, tiny, large]
+    notes: Puzzle 1 is Puzzle 2 with N0 == B0, so one task covers both.

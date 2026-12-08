@@ -1,0 +1,57 @@
+// Copyright 2025 Cerebras Systems.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// Modified 2026 by Yinqi Zeng: adapted from the Cerebras SDK example gemv-05-multiple-pes
+// (sdk-examples v2.10.0) to translate Triton-Puzzles 1-2 (constant add) for triton2csl.
+
+// Per-PE program = one Triton program instance of add_mask2_kernel.
+
+param memcpy_params;
+
+// block size (Triton: B0) and number of unmasked elements in this block
+param B0: i16;
+param n_valid: i16;
+
+// memcpy module provides infrastructure for copying data
+// and launching functions from the host
+const sys_mod = @import_module("<memcpy/memcpy>", memcpy_params);
+
+// This PE's block of x and z (Triton: the B0-wide tile at x_ptr + offs / z_ptr + offs)
+var x = @zeros([B0]f32);
+var z = @zeros([B0]f32);
+
+// DSDs cover only the first n_valid elements: this is Triton's `mask`.
+// Masked-off slots are neither read (tl.load mask) nor written (tl.store mask).
+var x_dsd = @get_dsd(mem1d_dsd, .{ .tensor_access = |i|{n_valid} -> x[i] });
+var z_dsd = @get_dsd(mem1d_dsd, .{ .tensor_access = |i|{n_valid} -> z[i] });
+
+// ptrs to x, z will be advertised as symbols to host
+var x_ptr: [*]f32 = &x;
+var z_ptr: [*]f32 = &z;
+
+// Triton: x = tl.load(x_ptr + offs, mask); tl.store(z_ptr + offs, x + 10.0, mask)
+fn add_mask2() void {
+  @fadds(z_dsd, x_dsd, 10.0);
+}
+
+fn compute() void {
+  add_mask2();
+  sys_mod.unblock_cmd_stream();
+}
+
+comptime {
+  @export_symbol(x_ptr, "x");
+  @export_symbol(z_ptr, "z");
+  @export_symbol(compute);
+}
