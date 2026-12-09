@@ -6,3 +6,17 @@ TP-01-02_constant_add,v0_direct,p01,PASS,4342
 TP-01-02_constant_add,v0_direct,p02,PASS,4706
 TP-01-02_constant_add,v0_direct,single,PASS,18066
 TP-01-02_constant_add,v0_direct,tiny,PASS,2594
+TP-07_long_sum,v0_direct,exact,PASS,5049
+TP-07_long_sum,v0_direct,large,PASS,36781
+TP-07_long_sum,v0_direct,onecol,PASS,2899
+TP-07_long_sum,v0_direct,onerow,PASS,5060
+TP-07_long_sum,v0_direct,p07,PASS,3494
+TP-07_long_sum,v0_direct,ragged,PASS,3617
+TP-09_simple_flashattention,v0_direct,exact,PASS,116097
+TP-09_simple_flashattention,v0_direct,onecol,PASS,20604
+TP-09_simple_flashattention,v0_direct,p09,PASS,403446
+TP-09_simple_flashattention,v0_direct,p09_b16,PASS,63498
+TP-09_simple_flashattention,v0_direct,p09_b32,PASS,132744
+TP-09_simple_flashattention,v0_direct,ragged,PASS,40768
+TP-09_simple_flashattention,v0_direct,stable,PASS,43605
+TP-09_simple_flashattention,v0_direct,tiny,PASS,7838

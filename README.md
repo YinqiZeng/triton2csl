@@ -24,6 +24,14 @@ triton2csl/
 └── licenses/         licenses of the upstream code
 ```
 
+CSL versions:
+- `v0_direct`: a working CSL version that **directly mirrors the Triton kernel's tiling**: the Triton grid,
+  loop and blocks map one-to-one onto the PE grid. It is correct on every test case, but not tuned.
+  "Direct" describes the design, not who wrote it. Who did what is recorded per op (`owner` in
+  `ops.yaml`, "Who did what" in `NOTES.md`).
+- `v1_optimized`, ...: later versions that change the design or the per-PE code for speed, each with its
+  change and cycle counts logged in `NOTES.md`.
+
 IDs: `TP-xx` for a Triton-Puzzles puzzle (`TP-xx-yy` when one task covers puzzles xx to yy), `TB-xx` for TritonBench ops.
 
 ## How a pair is tested

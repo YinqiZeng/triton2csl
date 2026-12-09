@@ -1,0 +1,120 @@
+// Copyright 2025 Cerebras Systems.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// Modified 2026 by Yinqi Zeng: adapted from the Cerebras SDK example gemv-08-routes-3
+// (sdk-examples v2.10.0) to translate Triton-Puzzles 7 (long sum) for triton2csl.
+//
+
+// Per-PE program = one loop iteration (column px) of one Triton program instance (row py).
+
+param memcpy_params;
+
+// block sizes (Triton: B0, B1), grid width, and this PE's column
+param B0: i16;
+param B1: i16;
+param W:  i16;
+param px: i16;
+
+// mask: number of real rows / columns in this PE's tile
+param rows_valid: i16;
+param cols_valid: i16;
+
+// Colors
+param send_east_color: color; // sends partial acc EAST
+param recv_west_color: color; // recvs partial acc from the WEST
+
+// Queue IDs
+const send_east_oq: output_queue = @get_output_queue(2);
+const recv_west_iq: input_queue  = @get_input_queue(3);
+
+// Task ID used by exit task to unblock cmd stream
+const exit_task_id: local_task_id = @get_local_task_id(9);
+
+// memcpy module provides infrastructure for copying data
+// and launching functions from the host
+const sys_mod = @import_module("<memcpy/memcpy>", memcpy_params);
+
+// This PE's [B0 x B1] tile of x (row-major) and its B0 partial sums (Triton: acc)
+var x = @zeros([B0*B1]f32);
+var z = @zeros([B0]f32);
+
+// DSDs cover only the first rows_valid rows / cols_valid columns: this is Triton's mask.
+// z_dsd: the rows_valid accumulators. x_col_dsd: column 0 of the tile (stride B1),
+// moved one column right per step of the local reduction.
+var z_dsd     = @get_dsd(mem1d_dsd, .{ .tensor_access = |i|{rows_valid} -> z[i] });
+var x_col_dsd = @get_dsd(mem1d_dsd, .{ .tensor_access = |i|{rows_valid} -> x[i * B1] });
+
+// ptrs to x, z will be advertised as symbols to host
+var x_ptr: [*]f32 = &x;
+var z_ptr: [*]f32 = &z;
+
+// Triton: acc += tl.sum(x, axis=1), for this PE's chunk only.
+// @fadds is element-wise, so we sum the tile column by column:
+// z[0:rows_valid] += x[0:rows_valid, c] for c in 0..cols_valid.
+fn local_row_sums() void {
+  var col_dsd = x_col_dsd;
+  for (@range(i16, cols_valid)) |c| {
+    @fadds(z_dsd, z_dsd, col_dsd);
+    col_dsd = @increment_dsd_offset(col_dsd, 1, f32);
+  }
+}
+
+// Triton's loop-carried acc: column 0 sends its sums EAST, middle columns add what
+// arrives from the WEST and forward it, the last column keeps the total in z.
+fn reduce_east() void {
+  const out_dsd = @get_dsd(fabout_dsd, if (@is_arch("wse3")) .{
+                    .extent = rows_valid, .output_queue = send_east_oq
+                  } else .{
+                    .fabric_color = send_east_color, .extent = rows_valid,
+                    .output_queue = send_east_oq
+                  });
+
+  const in_dsd  = @get_dsd(fabin_dsd, .{
+                    .extent = rows_valid,
+                    .input_queue = recv_west_iq
+                  });
+
+  // After the last fabric op is done, activate exit_task to unblock cmd_stream
+  if (W == 1) {
+    // T <= B1: the whole loop is one iteration, nothing to send
+    @activate(exit_task_id);
+  } else if (px == 0) {
+    @fmovs(out_dsd, z_dsd, .{ .async = true, .activate = exit_task_id });
+  } else if (px == W - 1) {
+    @fadds(z_dsd, z_dsd, in_dsd, .{ .async = true, .activate = exit_task_id });
+  } else {
+    @fadds(out_dsd, z_dsd, in_dsd, .{ .async = true, .activate = exit_task_id });
+  }
+}
+
+fn compute() void {
+  local_row_sums();
+  reduce_east();
+}
+
+task exit_task() void {
+  sys_mod.unblock_cmd_stream();
+}
+
+comptime {
+  // When exit_task_id is activated, exit_task will execute
+  @bind_local_task(exit_task, exit_task_id);
+
+  @initialize_queue(send_east_oq, if (@is_arch("wse3")) .{ .color = send_east_color } else .{});
+  @initialize_queue(recv_west_iq, .{ .color = recv_west_color });
+
+  @export_symbol(x_ptr, "x");
+  @export_symbol(z_ptr, "z");
+  @export_symbol(compute);
+}

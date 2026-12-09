@@ -1,0 +1,312 @@
+// Copyright 2025 Cerebras Systems.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// Modified 2026 by Yinqi Zeng: adapted from the Cerebras SDK example gemv-08-routes-3
+// (sdk-examples v2.10.0) to translate Triton-Puzzles 9 (simple flash attention) for triton2csl.
+//
+
+// Per-PE program = one loop iteration (key block px) of one Triton program instance (query block py).
+//
+// Phases:
+//   1. get inputs: [k | v] from the north (or the host, top row), q from the west (or the host, column 0)
+//   2. local:      x = q k^T on this B0 x B0 tile, then this block's own (m, s, acc)
+//   3. merge:      column 0 sends its state EAST; every other column merges the state from the WEST
+//                  into its own and sends it on; the last column computes z = acc / s
+
+param memcpy_params;
+
+// block size, grid size, and this PE's position
+param B0: i16;
+param W:  i16;
+param H:  i16;
+param px: i16;
+param py: i16;
+
+// mask: number of real queries (rows) / keys (columns) in this PE's tile
+param rows_valid: i16;
+param cols_valid: i16;
+
+// Colors
+param kv_color:        color; // [k | v] SOUTH
+param q_color:         color; // q EAST
+param send_east_color: color; // state EAST
+param recv_west_color: color; // state from the WEST
+
+// Queue IDs. Every queue has its own ID: on WSE-3 an async fabric op runs on the microthread
+// with its queue's ID, so a send and a receive must not share one (see NOTES.md, problem 4).
+const kv_oq:        output_queue = @get_output_queue(2);
+const kv_iq:        input_queue  = @get_input_queue(3);
+const q_oq:         output_queue = @get_output_queue(4);
+const q_iq:         input_queue  = @get_input_queue(5);
+const send_east_oq: output_queue = @get_output_queue(6);
+const recv_west_iq: input_queue  = @get_input_queue(7);
+
+// Task IDs
+const kv_ready_task_id: local_task_id = @get_local_task_id(9);
+const q_ready_task_id:  local_task_id = @get_local_task_id(10);
+const merge_task_id:    local_task_id = @get_local_task_id(11);
+const exit_task_id:     local_task_id = @get_local_task_id(12);
+
+const sys_mod = @import_module("<memcpy/memcpy>", memcpy_params);
+const math = @import_module("<math>");
+
+// Triton: q (B0 queries) and k, v (B0 keys each, packed as [k | v])
+var q  = @zeros([B0]f32);
+var kv = @zeros([2*B0]f32);
+
+// This PE's tile, column-major: X[j*B0 + i] = q[i] * k[j]. Column j (one key, all B0 queries)
+// is contiguous, so "reduce over keys" (Triton axis=1) is one element-wise DSD op per column.
+var X = @zeros([B0*B0]f32);
+
+// State, packed so it can be sent as one message: [m | s | acc], B0 each (Triton: m, s, acc).
+// st_in is the state that arrives from the WEST.
+var st    = @zeros([3*B0]f32);
+var st_in = @zeros([3*B0]f32);
+
+// scratch for the merge: m_new, alpha_west, alpha_here
+var m_new = @zeros([B0]f32);
+var a_w   = @zeros([B0]f32);
+var a_h   = @zeros([B0]f32);
+
+// output (Triton: z)
+var z = @zeros([B0]f32);
+
+// ptrs advertised as symbols to host
+var q_ptr:  [*]f32 = &q;
+var kv_ptr: [*]f32 = &kv;
+var z_ptr:  [*]f32 = &z;
+
+// 1D DSDs over B0 elements
+const q_dsd     = @get_dsd(mem1d_dsd, .{ .tensor_access = |i|{B0} -> q[i] });
+const m_dsd     = @get_dsd(mem1d_dsd, .{ .tensor_access = |i|{B0} -> st[i] });
+const s_dsd     = @get_dsd(mem1d_dsd, .{ .tensor_access = |i|{B0} -> st[B0 + i] });
+const acc_dsd   = @get_dsd(mem1d_dsd, .{ .tensor_access = |i|{B0} -> st[2*B0 + i] });
+const m_w_dsd   = @get_dsd(mem1d_dsd, .{ .tensor_access = |i|{B0} -> st_in[i] });
+const s_w_dsd   = @get_dsd(mem1d_dsd, .{ .tensor_access = |i|{B0} -> st_in[B0 + i] });
+const acc_w_dsd = @get_dsd(mem1d_dsd, .{ .tensor_access = |i|{B0} -> st_in[2*B0 + i] });
+const m_new_dsd = @get_dsd(mem1d_dsd, .{ .tensor_access = |i|{B0} -> m_new[i] });
+const a_w_dsd   = @get_dsd(mem1d_dsd, .{ .tensor_access = |i|{B0} -> a_w[i] });
+const a_h_dsd   = @get_dsd(mem1d_dsd, .{ .tensor_access = |i|{B0} -> a_h[i] });
+
+// Column 0 of the tile; stepped B0 elements to the next column
+const x_col0_dsd = @get_dsd(mem1d_dsd, .{ .tensor_access = |i|{B0} -> X[i] });
+// The valid part of the tile: columns 0..cols_valid-1 are contiguous
+const x_valid_dsd = @get_dsd(mem1d_dsd, .{ .tensor_access = |i|{B0*cols_valid} -> X[i] });
+
+// Triton's store mask qi < N0: only the first rows_valid outputs are written
+const z_out_dsd   = @get_dsd(mem1d_dsd, .{ .tensor_access = |i|{rows_valid} -> z[i] });
+const s_out_dsd   = @get_dsd(mem1d_dsd, .{ .tensor_access = |i|{rows_valid} -> st[B0 + i] });
+const acc_out_dsd = @get_dsd(mem1d_dsd, .{ .tensor_access = |i|{rows_valid} -> st[2*B0 + i] });
+
+fn div_f32(a: f32, b: f32) f32 {
+  return a / b;
+}
+
+// ---------------------------------------------------------------- phase 1: inputs
+
+// [k | v] and q arrive independently; local compute starts once both are here.
+// (Two tasks rather than one counter: activating a task twice before it runs counts once.)
+var have_kv: bool = false;
+var have_q:  bool = false;
+
+fn get_kv() void {
+  if (py == 0) {
+    // top row: kv came from the host; send it SOUTH (if anyone is there)
+    if (H > 1) {
+      const out_dsd = @get_dsd(fabout_dsd, if (@is_arch("wse3")) .{
+                        .extent = 2*B0, .output_queue = kv_oq
+                      } else .{
+                        .fabric_color = kv_color, .extent = 2*B0, .output_queue = kv_oq
+                      });
+      const kv_dsd = @get_dsd(mem1d_dsd, .{ .tensor_access = |i|{2*B0} -> kv[i] });
+      @fmovs(out_dsd, kv_dsd, .{ .async = true, .activate = kv_ready_task_id });
+    } else {
+      @activate(kv_ready_task_id);
+    }
+  } else {
+    const in_dsd = @get_dsd(fabin_dsd, .{ .extent = 2*B0, .input_queue = kv_iq });
+    const kv_dsd = @get_dsd(mem1d_dsd, .{ .tensor_access = |i|{2*B0} -> kv[i] });
+    @fmovs(kv_dsd, in_dsd, .{ .async = true, .activate = kv_ready_task_id });
+  }
+}
+
+fn get_q() void {
+  if (px == 0) {
+    // column 0: q came from the host; send it EAST (if anyone is there)
+    if (W > 1) {
+      const out_dsd = @get_dsd(fabout_dsd, if (@is_arch("wse3")) .{
+                        .extent = B0, .output_queue = q_oq
+                      } else .{
+                        .fabric_color = q_color, .extent = B0, .output_queue = q_oq
+                      });
+      @fmovs(out_dsd, q_dsd, .{ .async = true, .activate = q_ready_task_id });
+    } else {
+      @activate(q_ready_task_id);
+    }
+  } else {
+    const in_dsd = @get_dsd(fabin_dsd, .{ .extent = B0, .input_queue = q_iq });
+    @fmovs(q_dsd, in_dsd, .{ .async = true, .activate = q_ready_task_id });
+  }
+}
+
+task kv_ready() void {
+  have_kv = true;
+  if (have_q) { after_inputs(); }
+}
+
+task q_ready() void {
+  have_q = true;
+  if (have_kv) { after_inputs(); }
+}
+
+// ---------------------------------------------------------------- phase 2: local tile
+
+// Triton (one loop iteration, starting from m = -inf, s = acc = 0, so alpha drops out):
+//   x = q[:, None] * k[None, :];  x = tl.where(kj < T, x, -inf)
+//   m = tl.max(x, axis=1);  p = tl.exp(x - m[:, None])
+//   s = tl.sum(p, axis=1);  acc = tl.sum(p * v[None, :], axis=1)
+// Masking: we only touch columns j < cols_valid. Skipping a column is the same as setting it to -inf
+// (it adds nothing to the max and exp(-inf) = 0 adds nothing to s or acc). Every PE has
+// cols_valid >= 1, so m is finite. Padded query rows have q = 0: harmless, and never stored.
+fn local_tile() void {
+  // x = q[:, None] * k[None, :]   (column j = q * k[j])
+  var col = x_col0_dsd;
+  for (@range(i16, cols_valid)) |j| {
+    @fmuls(col, q_dsd, kv[j]);
+    col = @increment_dsd_offset(col, B0, f32);
+  }
+
+  // m = max over j of column j
+  @fmovs(m_dsd, x_col0_dsd);
+  col = @increment_dsd_offset(x_col0_dsd, B0, f32);
+  for (@range(i16, cols_valid - 1)) |j| {
+    @fmaxs(m_dsd, m_dsd, col);
+    col = @increment_dsd_offset(col, B0, f32);
+  }
+
+  // p = exp(x - m[:, None])
+  col = x_col0_dsd;
+  for (@range(i16, cols_valid)) |j| {
+    @fsubs(col, col, m_dsd);
+    col = @increment_dsd_offset(col, B0, f32);
+  }
+  @map(math.exp_f32, x_valid_dsd, x_valid_dsd);
+
+  // s = sum_j p[:, j];  acc = sum_j p[:, j] * v[j]
+  @fmovs(s_dsd, x_col0_dsd);
+  @fmuls(acc_dsd, x_col0_dsd, kv[B0]);
+  col = @increment_dsd_offset(x_col0_dsd, B0, f32);
+  for (@range(i16, cols_valid - 1)) |j| {
+    @fadds(s_dsd, s_dsd, col);
+    @fmacs(acc_dsd, acc_dsd, col, kv[B0 + 1 + j]);
+    col = @increment_dsd_offset(col, B0, f32);
+  }
+}
+
+// ---------------------------------------------------------------- phase 3: merge along the row
+
+fn send_state_east() void {
+  const out_dsd = @get_dsd(fabout_dsd, if (@is_arch("wse3")) .{
+                    .extent = 3*B0, .output_queue = send_east_oq
+                  } else .{
+                    .fabric_color = send_east_color, .extent = 3*B0, .output_queue = send_east_oq
+                  });
+  const st_dsd = @get_dsd(mem1d_dsd, .{ .tensor_access = |i|{3*B0} -> st[i] });
+  @fmovs(out_dsd, st_dsd, .{ .async = true, .activate = exit_task_id });
+}
+
+fn recv_state_west() void {
+  const in_dsd = @get_dsd(fabin_dsd, .{ .extent = 3*B0, .input_queue = recv_west_iq });
+  const st_in_dsd = @get_dsd(mem1d_dsd, .{ .tensor_access = |i|{3*B0} -> st_in[i] });
+  @fmovs(st_in_dsd, in_dsd, .{ .async = true, .activate = merge_task_id });
+}
+
+// Triton: tl.store(z_ptr + qi, acc / s, qi < N0)
+fn store_z() void {
+  @map(div_f32, acc_out_dsd, s_out_dsd, z_out_dsd);
+}
+
+fn after_inputs() void {
+  local_tile();
+  if (W == 1) {
+    // T <= B0: one key block, nothing to merge
+    store_z();
+    @activate(exit_task_id);
+  } else if (px == 0) {
+    // leftmost: nothing to merge with (merging with m = -inf would give exp(-inf - -inf) = NaN)
+    send_state_east();
+  } else {
+    recv_state_west();
+  }
+}
+
+// Online-softmax merge of the WEST state (m_w, s_w, acc_w) into this PE's (m, s, acc).
+// This is Triton's alpha rescale, done once per pair of key blocks instead of once per iteration:
+//   m_new = max(m_w, m);  a_w = exp(m_w - m_new);  a_h = exp(m - m_new)
+//   s   = s_w   * a_w + s   * a_h
+//   acc = acc_w * a_w + acc * a_h
+task merge() void {
+  @fmaxs(m_new_dsd, m_w_dsd, m_dsd);
+  @fsubs(a_w_dsd, m_w_dsd, m_new_dsd);
+  @map(math.exp_f32, a_w_dsd, a_w_dsd);
+  @fsubs(a_h_dsd, m_dsd, m_new_dsd);
+  @map(math.exp_f32, a_h_dsd, a_h_dsd);
+
+  @fmuls(s_dsd, s_dsd, a_h_dsd);
+  @fmuls(s_w_dsd, s_w_dsd, a_w_dsd);
+  @fadds(s_dsd, s_dsd, s_w_dsd);
+
+  @fmuls(acc_dsd, acc_dsd, a_h_dsd);
+  @fmuls(acc_w_dsd, acc_w_dsd, a_w_dsd);
+  @fadds(acc_dsd, acc_dsd, acc_w_dsd);
+
+  @fmovs(m_dsd, m_new_dsd);
+
+  if (px == W - 1) {
+    store_z();
+    @activate(exit_task_id);
+  } else {
+    send_state_east();
+  }
+}
+
+// ---------------------------------------------------------------- entry / exit
+
+fn compute() void {
+  get_kv();
+  get_q();
+}
+
+task exit_task() void {
+  sys_mod.unblock_cmd_stream();
+}
+
+comptime {
+  @bind_local_task(kv_ready, kv_ready_task_id);
+  @bind_local_task(q_ready, q_ready_task_id);
+  @bind_local_task(merge, merge_task_id);
+  @bind_local_task(exit_task, exit_task_id);
+
+  @initialize_queue(kv_oq,        if (@is_arch("wse3")) .{ .color = kv_color } else .{});
+  @initialize_queue(kv_iq,        .{ .color = kv_color });
+  @initialize_queue(q_oq,         if (@is_arch("wse3")) .{ .color = q_color } else .{});
+  @initialize_queue(q_iq,         .{ .color = q_color });
+  @initialize_queue(send_east_oq, if (@is_arch("wse3")) .{ .color = send_east_color } else .{});
+  @initialize_queue(recv_west_iq, .{ .color = recv_west_color });
+
+  @export_symbol(q_ptr, "q");
+  @export_symbol(kv_ptr, "kv");
+  @export_symbol(z_ptr, "z");
+  @export_symbol(compute);
+}

@@ -1,0 +1,142 @@
+// Copyright 2025 Cerebras Systems.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// Modified 2026 by Yinqi Zeng: adapted from the Cerebras SDK example gemv-08-routes-3
+// (sdk-examples v2.10.0) to translate Triton-Puzzles 9 (simple flash attention) for triton2csl.
+//
+
+// Triton Puzzle 9 (simple flash attention) translated to CSL.
+// z[i] = sum_j softmax_j(q[i] * k[j]) * v[j]
+//
+// Triton                                   CSL
+// ---------------------------------------  ------------------------------------------
+// grid = (cdiv(N0, B0),), pid_0            PE row py, H = cdiv(N0, B0) rows (B0 queries each)
+// for t in range(0, T, B0)                 PE column px, W = cdiv(T, B0) columns (B0 keys each)
+// q = tl.load(q_ptr + qi, qi < N0, 0.0)    host -> column 0 PE of row py, then sent EAST along the row
+// k, v = tl.load(... kj, kj < T, 0.0)      host -> top PE of column px, then sent SOUTH down the column
+// x = q[:, None] * k[None, :]              each PE computes its own B0 x B0 tile
+// loop-carried (m, s, acc), alpha rescale  each PE's local (m, s, acc) is merged WEST -> EAST
+// tl.store(z_ptr + qi, acc / s, qi < N0)   last PE column computes z; host reads it back
+//
+// Data flow on a W x H grid (W = 4, H = 4 for the p09 case):
+//
+//    host kv:  kv0     kv1     kv2     kv3
+//               |       |       |       |
+//   host q0 -> PE ---> PE ---> PE ---> PE  -> z rows 0..63
+//               |       |       |       |
+//   host q1 -> PE ---> PE ---> PE ---> PE  -> z rows 64..127
+//              ...
+// Down each column: [k | v] of that key block. Along each row: q, then the state [m | s | acc].
+
+// problem size (Triton: N0 queries, T keys) and block size (Triton: B0)
+param N0: i16;
+param T:  i16;
+param B0: i16;
+
+// PE grid: one column per loop iteration, one row per Triton program
+const W: i16 = (T  + B0 - 1) / B0;
+const H: i16 = (N0 + B0 - 1) / B0;
+
+// Colors
+// state [m | s | acc] goes EAST; neighbouring columns alternate the two colors (checkerboard),
+// so each PE receives on one color and sends on the other
+const st_color_1: color = @get_color(0);
+const st_color_2: color = @get_color(1);
+const kv_color:   color = @get_color(2); // [k | v] SOUTH down each column
+const q_color:    color = @get_color(3); // q EAST along each row
+
+const memcpy = @import_module("<memcpy/get_params>", .{
+  .width = W,
+  .height = H
+});
+
+layout {
+  // PE coordinates are (column, row)
+  @set_rectangle(W, H);
+
+  for (@range(i16, W)) |px| {
+    for (@range(i16, H)) |py| {
+      // mask: how many of this tile's B0 queries (rows) / B0 keys (columns) are real
+      var rows_valid: i16 = N0 - py * B0;
+      if (rows_valid > B0) { rows_valid = B0; }
+      var cols_valid: i16 = T - px * B0;
+      if (cols_valid > B0) { cols_valid = B0; }
+
+      @set_tile_code(px, py, "pe_program.csl", .{
+        .memcpy_params = memcpy.get_params(px),
+        .B0 = B0,
+        .W = W,
+        .H = H,
+        .px = px,
+        .py = py,
+        .rows_valid = rows_valid,
+        .cols_valid = cols_valid,
+        .kv_color = kv_color,
+        .q_color = q_color,
+        .send_east_color = if (px % 2 == 0) st_color_1 else st_color_2,
+        .recv_west_color = if (px % 2 == 0) st_color_2 else st_color_1,
+      });
+    }
+  }
+
+  // Routes. The PE that got the data from the host only sends it (it already has its copy);
+  // every PE after it takes a copy off the fabric (RAMP) and forwards it.
+  const RX_R_TX_S  = .{ .rx = .{RAMP},  .tx = .{SOUTH} };
+  const RX_N_TX_RS = .{ .rx = .{NORTH}, .tx = .{RAMP, SOUTH} };
+  const RX_N_TX_R  = .{ .rx = .{NORTH}, .tx = .{RAMP} };
+
+  const RX_R_TX_E  = .{ .rx = .{RAMP},  .tx = .{EAST} };
+  const RX_W_TX_RE = .{ .rx = .{WEST},  .tx = .{RAMP, EAST} };
+  const RX_W_TX_R  = .{ .rx = .{WEST},  .tx = .{RAMP} };
+
+  for (@range(i16, W)) |px| {
+    for (@range(i16, H)) |py| {
+      // [k | v] down the column (nothing to send when H == 1)
+      if (H > 1) {
+        if (py == 0) {
+          @set_color_config(px, py, kv_color, .{ .routes = RX_R_TX_S });
+        } else if (py == H - 1) {
+          @set_color_config(px, py, kv_color, .{ .routes = RX_N_TX_R });
+        } else {
+          @set_color_config(px, py, kv_color, .{ .routes = RX_N_TX_RS });
+        }
+      }
+
+      // q along the row, and the state chain (nothing to send when W == 1)
+      if (W > 1) {
+        if (px == 0) {
+          @set_color_config(px, py, q_color, .{ .routes = RX_R_TX_E });
+        } else if (px == W - 1) {
+          @set_color_config(px, py, q_color, .{ .routes = RX_W_TX_R });
+        } else {
+          @set_color_config(px, py, q_color, .{ .routes = RX_W_TX_RE });
+        }
+
+        if (px % 2 == 0) {
+          @set_color_config(px, py, st_color_1, .{ .routes = RX_R_TX_E });
+          @set_color_config(px, py, st_color_2, .{ .routes = RX_W_TX_R });
+        } else {
+          @set_color_config(px, py, st_color_1, .{ .routes = RX_W_TX_R });
+          @set_color_config(px, py, st_color_2, .{ .routes = RX_R_TX_E });
+        }
+      }
+    }
+  }
+
+  // export symbol names (Triton: q_ptr, k_ptr/v_ptr packed as kv, z_ptr, and the kernel itself)
+  @export_name("q", [*]f32, true);
+  @export_name("kv", [*]f32, true);
+  @export_name("z", [*]f32, true);
+  @export_name("compute", fn()void);
+}

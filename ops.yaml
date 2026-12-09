@@ -16,3 +16,23 @@ ops:
     owner: {triton: upstream, csl_v0: human+ai}
     cases: [p01, p02, exact, single, odd, tiny, large]
     notes: Puzzle 1 is Puzzle 2 with N0 == B0, so one task covers both.
+
+  - id: TP-07
+    name: long_sum
+    source: triton_puzzles
+    upstream_path: Triton-Puzzles.ipynb (Puzzle 7, long sum)
+    level: L2
+    status: csl_v0
+    owner: {triton: upstream, csl_v0: ai}
+    cases: [p07, exact, ragged, onecol, onerow, large]
+    notes: Triton's for loop over T becomes PE columns; acc += becomes a West->East fabric reduction (template gemv-08-routes-3).
+
+  - id: TP-09
+    name: simple_flashattention
+    source: triton_puzzles
+    upstream_path: Triton-Puzzles.ipynb (Puzzle 9, simple FlashAttention)
+    level: L3
+    status: csl_v0
+    owner: {triton: upstream, csl_v0: human+ai}
+    cases: [p09, p09_b32, p09_b16, exact, ragged, onecol, tiny, stable]
+    notes: Design by Yinqi (v0_direct/PLAN.md), code by Claude. q sent east along rows, k|v south down columns, online-softmax state merged west->east (template gemv-08-routes-3).

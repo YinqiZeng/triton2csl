@@ -27,7 +27,7 @@ Simulator cycles are for the whole run, including memcpy in and out (`results/su
 
 | Version | Change | wse3: p02 (200/32) | wse3: large (1000/64) |
 |---|---|---|---|
-| v0_direct | direct translation | 4706 | 7806 |
+| v0_direct | direct mirror of the Triton tiling | 4706 | 7806 |
 | v1_optimized | not started | | |
 
 All 7 cases pass on wse3 (SDK 2.10.1). The earlier mirror was also checked on wse2 with 200/32.
