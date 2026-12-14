@@ -21,7 +21,7 @@ estimate of the CSL difficulty, made before writing any CSL for these ops.
 |---|---|---|---|
 | [TB-01](source_triton/TB-01_vector_add/UPSTREAM.md) | vector_add | L1 | Elementwise c = a + b; no communication between programs. |
 | [TB-02](source_triton/TB-02_vector_exp/UPSTREAM.md) | vector_exp | L1 | Elementwise exp(x). |
-| [TB-03](source_triton/TB-03_low_mem_dropout/UPSTREAM.md) | low_mem_dropout | L1 | Dropout from a mask packed 8 elements to a byte. The mask is an input, so the result is deterministic. |
+| [TB-03](source_triton/TB-03_low_mem_dropout/UPSTREAM.md) | low_mem_dropout | L1 | Deterministic dropout with one supplied 0/1 mask value per element. |
 | [TB-04](source_triton/TB-04_geglu/UPSTREAM.md) | geglu | L1 | Gated activation; only the GEGLU step of TritonBench's MLP is a Triton kernel. |
 | [TB-05](source_triton/TB-05_swiglu/UPSTREAM.md) | swiglu | L1 | Gated activation; only the SwiGLU step of TritonBench's MLP is a Triton kernel. |
 | [TB-06](source_triton/TB-06_rope/UPSTREAM.md) | rope | L1 | Rotary position embedding, rotates q and k in place. |

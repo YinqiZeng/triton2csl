@@ -1,0 +1,64 @@
+// Copyright 2025 Cerebras Systems.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// Modified 2026 for TB-15_moe_fused_mul_sum from SDK gemv-08-routes-3.
+
+param memcpy_params;
+param bm: i16;
+param bn: i16;
+param rows: i16;
+param cols: i16;
+param top_k: i16;
+param has_map: i16;
+
+const sys_mod = @import_module("<memcpy/memcpy>", memcpy_params);
+
+var x = @zeros([bm * top_k * bn]f32);
+var weights = @zeros([bm * top_k]f32);
+var ids = @zeros([bm * top_k]f32);
+var expert_map = @zeros([64]f32);
+var z = @zeros([bm * bn]f32);
+
+var x_ptr: [*]f32 = &x;
+var weights_ptr: [*]f32 = &weights;
+var ids_ptr: [*]f32 = &ids;
+var expert_map_ptr: [*]f32 = &expert_map;
+var z_ptr: [*]f32 = &z;
+
+fn compute() void {
+  for (@range(i16, rows)) |row| {
+    for (@range(i16, top_k)) |expert| {
+      const slot = row * top_k + expert;
+      var active: bool = true;
+      if (has_map == 1) {
+        active = expert_map[@as(i16, ids[slot])] >= 0.0;
+      }
+      if (active) {
+        for (@range(i16, cols)) |col| {
+          z[row * bn + col] += x[slot * bn + col] * weights[slot];
+        }
+      }
+    }
+  }
+  sys_mod.unblock_cmd_stream();
+}
+
+comptime {
+  @export_symbol(x_ptr, "x");
+  @export_symbol(weights_ptr, "weights");
+  @export_symbol(ids_ptr, "ids");
+  @export_symbol(expert_map_ptr, "expert_map");
+  @export_symbol(z_ptr, "z");
+  @export_symbol(compute);
+}

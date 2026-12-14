@@ -45,8 +45,8 @@ ops:
     source: tritonbench
     upstream_path: tritonbench/operators/vector_add/kernels.py
     level: L1
-    status: triton_ready
-    owner: {triton: upstream}
+    status: csl_v0
+    owner: {triton: upstream, csl_v0: ai}
     cases: [default, exact, ragged, tiny]
     notes: Elementwise c = a + b; no communication between programs.
 
@@ -55,8 +55,8 @@ ops:
     source: tritonbench
     upstream_path: tritonbench/operators/vector_exp/kernels.py
     level: L1
-    status: triton_ready
-    owner: {triton: upstream}
+    status: csl_v0
+    owner: {triton: upstream, csl_v0: ai}
     cases: [default, exact, ragged, wide]
     notes: Elementwise exp(x).
 
@@ -65,18 +65,18 @@ ops:
     source: tritonbench
     upstream_path: tritonbench/operators/low_mem_dropout/kernels.py
     level: L1
-    status: triton_ready
-    owner: {triton: upstream}
+    status: csl_v0
+    owner: {triton: upstream, csl_v0: ai}
     cases: [default, ragged, half, keepall]
-    notes: Dropout from a mask packed 8 elements to a byte. The mask is an input, so the result is deterministic.
+    notes: Deterministic dropout with one supplied 0/1 mask value per element.
 
   - id: TB-04
     name: geglu
     source: tritonbench
     upstream_path: src/liger_kernel/ops/geglu.py
     level: L1
-    status: triton_ready
-    owner: {triton: upstream}
+    status: csl_v0
+    owner: {triton: upstream, csl_v0: ai}
     cases: [default, exact, onerow, tall]
     notes: Gated activation; only the GEGLU step of TritonBench's MLP is a Triton kernel.
 
@@ -85,8 +85,8 @@ ops:
     source: tritonbench
     upstream_path: src/liger_kernel/ops/swiglu.py
     level: L1
-    status: triton_ready
-    owner: {triton: upstream}
+    status: csl_v0
+    owner: {triton: upstream, csl_v0: ai}
     cases: [default, exact, scaled, tall]
     notes: Gated activation; only the SwiGLU step of TritonBench's MLP is a Triton kernel.
 
@@ -95,8 +95,8 @@ ops:
     source: tritonbench
     upstream_path: src/liger_kernel/ops/rope.py
     level: L1
-    status: triton_ready
-    owner: {triton: upstream}
+    status: csl_v0
+    owner: {triton: upstream, csl_v0: ai}
     cases: [default, batch, ragged, partial]
     notes: Rotary position embedding, rotates q and k in place.
 
@@ -105,8 +105,8 @@ ops:
     source: tritonbench
     upstream_path: src/liger_kernel/ops/jsd.py
     level: L1
-    status: triton_ready
-    owner: {triton: upstream}
+    status: csl_v0
+    owner: {triton: upstream, csl_v0: ai}
     cases: [default, blocks, fwdkl, revkl, ignore]
     notes: Generalized Jensen-Shannon divergence, per element (no reduction in the kernel).
 
@@ -115,8 +115,8 @@ ops:
     source: tritonbench
     upstream_path: tritonbench/operators/sum/kernels.py
     level: L2
-    status: triton_ready
-    owner: {triton: upstream}
+    status: csl_v0
+    owner: {triton: upstream, csl_v0: ai}
     cases: [default, ragged, single, tiny]
     notes: Sum of a vector; programs combine through tl.atomic_add.
 
@@ -125,8 +125,8 @@ ops:
     source: tritonbench
     upstream_path: tritonbench/operators/layer_norm/tutorial.py
     level: L2
-    status: triton_ready
-    owner: {triton: upstream}
+    status: csl_v0
+    owner: {triton: upstream, csl_v0: ai}
     cases: [default, blocks, exact, onerow]
     notes: Two passes over each row (mean, variance), then normalize. Pairs with TB-11.
 
@@ -135,8 +135,8 @@ ops:
     source: tritonbench
     upstream_path: tritonbench/operators/rms_norm/fused_triton.py
     level: L2
-    status: triton_ready
-    owner: {triton: upstream}
+    status: csl_v0
+    owner: {triton: upstream, csl_v0: ai}
     cases: [default, ragged, exact, onerow]
     notes: Forward pass; several rows per program. Upstream only runs this kernel on Blackwell GPUs.
 
@@ -145,8 +145,8 @@ ops:
     source: tritonbench
     upstream_path: tritonbench/operators/welford/triton_welford.py
     level: L2
-    status: triton_ready
-    owner: {triton: upstream}
+    status: csl_v0
+    owner: {triton: upstream, csl_v0: ai}
     cases: [default, blocks, multi, onerow]
     notes: Same result as TB-09 in one pass, with a three-value reduction. Helpers copied from PyTorch.
 
@@ -155,8 +155,8 @@ ops:
     source: tritonbench
     upstream_path: src/liger_kernel/ops/kl_div.py
     level: L2
-    status: triton_ready
-    owner: {triton: upstream}
+    status: csl_v0
+    owner: {triton: upstream, csl_v0: ai}
     cases: [default, blocks, logtgt, onerow]
     notes: KL divergence, one loss per row.
 
@@ -165,8 +165,8 @@ ops:
     source: tritonbench
     upstream_path: tritonbench/operators/cross_entropy/liger_cross_entropy.py
     level: L2
-    status: triton_ready
-    owner: {triton: upstream}
+    status: csl_v0
+    owner: {triton: upstream, csl_v0: ai}
     cases: [default, blocks, ignore, smooth, stable]
     notes: Loss per row plus the gradient, which overwrites the input. Optional features removed.
 
@@ -175,8 +175,8 @@ ops:
     source: tritonbench
     upstream_path: src/liger_kernel/ops/experimental/embedding.py
     level: L2
-    status: triton_ready
-    owner: {triton: upstream}
+    status: csl_v0
+    owner: {triton: upstream, csl_v0: ai}
     cases: [default, ragged, small_v, one]
     notes: Table lookup by index, so rows of the table have to reach the program that needs them.
 
@@ -185,8 +185,8 @@ ops:
     source: tritonbench
     upstream_path: tritonbench/operators/moe_fused_mul_sum/kernels.py
     level: L2
-    status: triton_ready
-    owner: {triton: upstream}
+    status: csl_v0
+    owner: {triton: upstream, csl_v0: ai}
     cases: [default, map, ragged, onetok]
     notes: Weighted sum of the top-k expert outputs, with an optional expert map.
 
@@ -195,8 +195,8 @@ ops:
     source: tritonbench
     upstream_path: tritonbench/operators/jagged_sum/kernels.py
     level: L2
-    status: triton_ready
-    owner: {triton: upstream}
+    status: csl_v0
+    owner: {triton: upstream, csl_v0: ai}
     cases: [default, exact, empty, skewed]
     notes: Sum over sequences of different lengths, so the work per program is uneven.
 
@@ -205,8 +205,8 @@ ops:
     source: tritonbench
     upstream_path: tritonbench/operators/jagged_mean/kernels.py
     level: L2
-    status: triton_ready
-    owner: {triton: upstream}
+    status: csl_v0
+    owner: {triton: upstream, csl_v0: ai}
     cases: [default, exact, onecol, skewed]
     notes: TB-16 divided by each sequence's length.
 
@@ -215,8 +215,8 @@ ops:
     source: tritonbench
     upstream_path: tritonbench/operators/softmax/operator.py
     level: L3
-    status: triton_ready
-    owner: {triton: upstream}
+    status: csl_v0
+    owner: {triton: upstream, csl_v0: ai}
     cases: [default, onerow, ragged, exact, stable]
     notes: Max and sum along the row, then the result goes back to every block of the row.
 
@@ -225,8 +225,8 @@ ops:
     source: tritonbench
     upstream_path: tritonbench/operators/jagged_softmax/kernels.py
     level: L3
-    status: triton_ready
-    owner: {triton: upstream}
+    status: csl_v0
+    owner: {triton: upstream, csl_v0: ai}
     cases: [default, exact, onecol, skewed]
     notes: TB-18 over sequences of different lengths.
 
@@ -235,8 +235,8 @@ ops:
     source: tritonbench
     upstream_path: tritonbench/operators/gather_gemv/triton_gather_gemv.py
     level: L3
-    status: triton_ready
-    owner: {triton: upstream}
+    status: csl_v0
+    owner: {triton: upstream, csl_v0: ai}
     cases: [default, oneblk, same, neg]
     notes: Picks 2 of 8 matrices by index, then matrix-vector product.
 

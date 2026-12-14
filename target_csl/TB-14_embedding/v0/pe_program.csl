@@ -1,0 +1,49 @@
+// Copyright 2025 Cerebras Systems.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// Modified 2026 for TB-14_embedding from SDK gemv-08-routes-3.
+
+param memcpy_params;
+param bm: i16;
+param bn: i16;
+param rows: i16;
+param cols: i16;
+param V: i16;
+
+const sys_mod = @import_module("<memcpy/memcpy>", memcpy_params);
+
+var table = @zeros([V * bn]f32);
+var indices = @zeros([bm]f32);
+var z = @zeros([bm * bn]f32);
+
+var table_ptr: [*]f32 = &table;
+var indices_ptr: [*]f32 = &indices;
+var z_ptr: [*]f32 = &z;
+
+fn compute() void {
+  for (@range(i16, rows)) |row| {
+    const index = @as(i16, indices[row]);
+    for (@range(i16, cols)) |col| {
+      z[row * bn + col] = table[index * bn + col];
+    }
+  }
+  sys_mod.unblock_cmd_stream();
+}
+
+comptime {
+  @export_symbol(table_ptr, "table");
+  @export_symbol(indices_ptr, "indices");
+  @export_symbol(z_ptr, "z");
+  @export_symbol(compute);
+}

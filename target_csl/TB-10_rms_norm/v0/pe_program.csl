@@ -1,0 +1,61 @@
+// Copyright 2025 Cerebras Systems.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// Modified 2026 for TB-10_rms_norm from SDK gemv-05-multiple-pes.
+
+param memcpy_params;
+param N: i16;
+param BM: i16;
+param BN: i16;
+param rows: i16;
+
+const sys_mod = @import_module("<memcpy/memcpy>", memcpy_params);
+const math = @import_module("<math>");
+
+var x = @zeros([BM * BN]f32);
+var w = @zeros([BN]f32);
+var eps = @zeros([1]f32);
+var y = @zeros([BM * BN]f32);
+var r = @zeros([BM]f32);
+
+var x_ptr: [*]f32 = &x;
+var w_ptr: [*]f32 = &w;
+var eps_ptr: [*]f32 = &eps;
+var y_ptr: [*]f32 = &y;
+var r_ptr: [*]f32 = &r;
+
+fn compute() void {
+  for (@range(i16, rows)) |row| {
+    const start = row * BN;
+    var total: f32 = 0.0;
+    for (@range(i16, N)) |col| {
+      const value = x[start + col];
+      total += value * value;
+    }
+    r[row] = math.invsqrt_f32(total / @as(f32, N) + eps[0]);
+    for (@range(i16, N)) |col| {
+      y[start + col] = x[start + col] * r[row] * w[col];
+    }
+  }
+  sys_mod.unblock_cmd_stream();
+}
+
+comptime {
+  @export_symbol(x_ptr, "x");
+  @export_symbol(w_ptr, "w");
+  @export_symbol(eps_ptr, "eps");
+  @export_symbol(y_ptr, "y");
+  @export_symbol(r_ptr, "r");
+  @export_symbol(compute);
+}

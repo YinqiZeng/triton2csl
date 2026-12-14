@@ -1,0 +1,112 @@
+// Copyright 2025 Cerebras Systems.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// Modified 2026 for TB-20_gather_gemv from SDK gemv-08-routes-3.
+
+param memcpy_params;
+param S: i16;
+param xb: i16;
+param rb: i16;
+param start: i16;
+param rows: i16;
+param cols: i16;
+param W: i16;
+param px: i16;
+
+// Colors
+param send_east_color: color; // sends partial acc EAST
+param recv_west_color: color; // recvs partial acc from the WEST
+
+// Queue IDs
+const send_east_oq: output_queue = @get_output_queue(2);
+const recv_west_iq: input_queue  = @get_input_queue(3);
+
+// Task ID used by exit task to unblock cmd stream
+const exit_task_id: local_task_id = @get_local_task_id(9);
+
+// memcpy module provides infrastructure for copying data
+// and launching functions from the host
+const sys_mod = @import_module("<memcpy/memcpy>", memcpy_params);
+
+var w = @zeros([8 * xb * rb]f32);
+var idx = @zeros([2]f32);
+var x = @zeros([rb]f32);
+var z = @zeros([xb]f32);
+var z_dsd = @get_dsd(mem1d_dsd, .{ .tensor_access = |i|{rows} -> z[i] });
+var w_ptr: [*]f32 = &w;
+var idx_ptr: [*]f32 = &idx;
+var x_ptr: [*]f32 = &x;
+var z_ptr: [*]f32 = &z;
+
+fn gather_dot() void {
+  for (@range(i16, rows)) |row| {
+    var matrix = @as(i16, idx[(start + row) / S]);
+    if (matrix < 0) { matrix += 8; }
+    const base = (matrix * xb + row) * rb;
+    var total: f32 = 0.0;
+    for (@range(i16, cols)) |col| {
+      total += w[base + col] * x[col];
+    }
+    z[row] = total;
+  }
+}
+
+fn reduce_east() void {
+  const out_dsd = @get_dsd(fabout_dsd, if (@is_arch("wse3")) .{
+                    .extent = rows, .output_queue = send_east_oq
+                  } else .{
+                    .fabric_color = send_east_color, .extent = rows,
+                    .output_queue = send_east_oq
+                  });
+
+  const in_dsd  = @get_dsd(fabin_dsd, .{
+                    .extent = rows,
+                    .input_queue = recv_west_iq
+                  });
+
+  // After the last fabric op is done, activate exit_task to unblock cmd_stream
+  if (W == 1) {
+    // S <= RBLOCK: the whole loop is one iteration, nothing to send
+    @activate(exit_task_id);
+  } else if (px == 0) {
+    @fmovs(out_dsd, z_dsd, .{ .async = true, .activate = exit_task_id });
+  } else if (px == W - 1) {
+    @fadds(z_dsd, z_dsd, in_dsd, .{ .async = true, .activate = exit_task_id });
+  } else {
+    @fadds(out_dsd, z_dsd, in_dsd, .{ .async = true, .activate = exit_task_id });
+  }
+}
+
+fn compute() void {
+  gather_dot();
+  reduce_east();
+}
+
+task exit_task() void {
+  sys_mod.unblock_cmd_stream();
+}
+
+comptime {
+  // When exit_task_id is activated, exit_task will execute
+  @bind_local_task(exit_task, exit_task_id);
+
+  @initialize_queue(send_east_oq, if (@is_arch("wse3")) .{ .color = send_east_color } else .{});
+  @initialize_queue(recv_west_iq, .{ .color = recv_west_color });
+
+  @export_symbol(w_ptr, "w");
+  @export_symbol(idx_ptr, "idx");
+  @export_symbol(x_ptr, "x");
+  @export_symbol(z_ptr, "z");
+  @export_symbol(compute);
+}

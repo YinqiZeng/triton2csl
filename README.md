@@ -6,10 +6,11 @@ The source ops come from two repos:
 - **Triton-Puzzles** ([srush/Triton-Puzzles](https://github.com/srush/Triton-Puzzles))
 - **TritonBench operators** ([meta-pytorch/tritonbench](https://github.com/meta-pytorch/tritonbench/tree/main/tritonbench/operators))
 
-There are 28 ops so far: 3 from Triton-Puzzles, which also have a CSL version, and 25 from TritonBench, which have
-only the Triton side. `CATALOG.md` lists all 57 TritonBench operators and why each one is in, postponed or left out.
+The repo contains 28 ops. All three Triton-Puzzles ops and the first twenty TritonBench ops
+(TB-01 through TB-20) have CSL v0 implementations. TB-21 through TB-25 have Triton sources
+and test data. `CATALOG.md` lists all 57 TritonBench operators and why each one is in, postponed or left out.
 
-Each op has a Triton version in `source_triton/` and one or more CSL versions in `target_csl/`. Both are checked
+Each translated pair has a Triton version in `source_triton/` and one or more CSL versions in `target_csl/`. Both are checked
 against the same input and expected-output files.
 
 ## Layout
@@ -51,6 +52,22 @@ IDs: `TP-xx` for a Triton-Puzzles puzzle (`TP-xx-yy` when one task covers puzzle
    It updates that op's `eval/<ID>/results.csv` and `REPORT.md`; rows it did not run are kept.
    Logs and compile output go to `eval/<ID>/runs/<version>/<case>/` (not committed).
    A new op gets its eval folder with `eval/new_op.sh <ID>`.
+
+### TritonBench v0
+
+| Operators | Cerebras template | Mapping |
+|---|---|---|
+| TB-01–07, TB-09–13, TB-16–19 | `gemv-05-multiple-pes` | Each PE runs one independent program, including its local reductions. |
+| TB-14, TB-15 | `gemv-08-routes-3` | The two grid axes map to PE rows and columns. The host replicates shared inputs. |
+| TB-08, TB-20 | `gemv-08-routes-3` | Partial sums travel east. Only the rightmost column returns results. |
+
+These v0 implementations target the committed case sizes. Embedding tables, jagged
+column slices and gather-GEMV tiles must fit in local PE memory. For TB-20, the PEs
+select from all eight matrices and handle negative indices.
+
+Each op has its own layout, PE code and host buffer mapping. The scripts share
+`target_csl/tb_commands.sh` for compilation and `target_csl/tb_runtime.py` for transfers
+and verification. Run `eval/TB-08_sum/run.sh -c ragged` to test a partial final block.
 
 ## Setup
 

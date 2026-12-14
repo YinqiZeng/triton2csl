@@ -1,0 +1,80 @@
+// Copyright 2025 Cerebras Systems.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// Modified 2026 for TB-07_jsd from SDK gemv-05-multiple-pes.
+
+param memcpy_params;
+param N: i16;
+param tile: i16;
+
+const sys_mod = @import_module("<memcpy/memcpy>", memcpy_params);
+const math = @import_module("<math>");
+
+var x = @zeros([N]f32);
+var y = @zeros([N]f32);
+var beta = @zeros([1]f32);
+var label = @zeros([1]f32);
+var denom = @zeros([1]f32);
+var loss = @zeros([N]f32);
+var dx = @zeros([N]f32);
+
+var x_ptr: [*]f32 = &x;
+var y_ptr: [*]f32 = &y;
+var beta_ptr: [*]f32 = &beta;
+var label_ptr: [*]f32 = &label;
+var denom_ptr: [*]f32 = &denom;
+var loss_ptr: [*]f32 = &loss;
+var dx_ptr: [*]f32 = &dx;
+
+fn compute() void {
+  // Ignored rows retain the zero-initialized outputs.
+  if (label[0] != -100.0) {
+    for (@range(i16, (N + tile - 1) / tile)) |block| {
+      for (@range(i16, tile)) |lane| {
+        const i = block * tile + lane;
+        if (i < N) {
+          const p = math.exp_f32(y[i]);
+          const q = math.exp_f32(x[i]);
+          if (beta[0] == 0.0) {
+            loss[i] = p * (y[i] - x[i]);
+            dx[i] = -p;
+          } else if (beta[0] == 1.0) {
+            loss[i] = q * (x[i] - y[i]);
+            dx[i] = loss[i] + q;
+          } else {
+            const wp = beta[0] * p;
+            const wq = (1.0 - beta[0]) * q;
+            const log_m = math.log_f32(wp + wq);
+            dx[i] = wq * (x[i] - log_m);
+            loss[i] = wp * (y[i] - log_m) + dx[i];
+          }
+          loss[i] = loss[i] / denom[0];
+          dx[i] = dx[i] / denom[0];
+        }
+      }
+    }
+  }
+  sys_mod.unblock_cmd_stream();
+}
+
+comptime {
+  @export_symbol(x_ptr, "x");
+  @export_symbol(y_ptr, "y");
+  @export_symbol(beta_ptr, "beta");
+  @export_symbol(label_ptr, "label");
+  @export_symbol(denom_ptr, "denom");
+  @export_symbol(loss_ptr, "loss");
+  @export_symbol(dx_ptr, "dx");
+  @export_symbol(compute);
+}

@@ -1,0 +1,59 @@
+// Copyright 2025 Cerebras Systems.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// Modified 2026 for TB-12_kl_div from SDK gemv-05-multiple-pes.
+
+param memcpy_params;
+param N: i16;
+param tile: i16;
+param log_target: i16;
+
+const sys_mod = @import_module("<memcpy/memcpy>", memcpy_params);
+const math = @import_module("<math>");
+
+var y = @zeros([N]f32);
+var gt = @zeros([N]f32);
+var loss = @zeros([1]f32);
+
+var y_ptr: [*]f32 = &y;
+var gt_ptr: [*]f32 = &gt;
+var loss_ptr: [*]f32 = &loss;
+
+fn compute() void {
+  var total: f32 = 0.0;
+  for (@range(i16, (N + tile - 1) / tile)) |block| {
+    var partial: f32 = 0.0;
+    for (@range(i16, tile)) |lane| {
+      const i = block * tile + lane;
+      if (i < N) {
+        if (log_target == 1) {
+          partial += math.exp_f32(gt[i]) * (gt[i] - y[i]);
+        } else {
+          const safe = if (gt[i] > 1.0e-10) gt[i] else 1.0e-10;
+          partial += gt[i] * (math.log_f32(safe) - y[i]);
+        }
+      }
+    }
+    total += partial;
+  }
+  loss[0] = total;
+  sys_mod.unblock_cmd_stream();
+}
+
+comptime {
+  @export_symbol(y_ptr, "y");
+  @export_symbol(gt_ptr, "gt");
+  @export_symbol(loss_ptr, "loss");
+  @export_symbol(compute);
+}

@@ -1,0 +1,58 @@
+// Copyright 2025 Cerebras Systems.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// Modified 2026 for TB-17_jagged_mean from SDK gemv-05-multiple-pes.
+
+param memcpy_params;
+param tile: i16;
+param chunk: i16;
+param cols: i16;
+param total_rows: i16;
+
+const sys_mod = @import_module("<memcpy/memcpy>", memcpy_params);
+
+var values = @zeros([total_rows * tile]f32);
+var bounds = @zeros([2]f32);
+var z = @zeros([tile]f32);
+
+var values_ptr: [*]f32 = &values;
+var bounds_ptr: [*]f32 = &bounds;
+var z_ptr: [*]f32 = &z;
+
+fn compute() void {
+  const first = @as(i16, bounds[0]);
+  const length = @as(i16, bounds[1]) - first;
+  for (@range(i16, cols)) |col| {
+    var total: f32 = 0.0;
+    var base: i16 = 0;
+    while (base < length) {
+      var partial: f32 = 0.0;
+      for (@range(i16, chunk)) |lane| {
+        const row = base + lane;
+        if (row < length) { partial += values[(first + row) * tile + col]; }
+      }
+      total += partial;
+      base += chunk;
+    }
+    z[col] = total / @as(f32, length);
+  }
+  sys_mod.unblock_cmd_stream();
+}
+
+comptime {
+  @export_symbol(values_ptr, "values");
+  @export_symbol(bounds_ptr, "bounds");
+  @export_symbol(z_ptr, "z");
+  @export_symbol(compute);
+}

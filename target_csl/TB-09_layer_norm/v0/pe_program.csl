@@ -1,0 +1,88 @@
+// Copyright 2025 Cerebras Systems.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// Modified 2026 for TB-09_layer_norm from SDK gemv-05-multiple-pes.
+
+param memcpy_params;
+param N: i16;
+param tile: i16;
+
+const sys_mod = @import_module("<memcpy/memcpy>", memcpy_params);
+const math = @import_module("<math>");
+
+var x = @zeros([N]f32);
+var w = @zeros([N]f32);
+var b = @zeros([N]f32);
+var eps = @zeros([1]f32);
+var y = @zeros([N]f32);
+var mean = @zeros([1]f32);
+var rstd = @zeros([1]f32);
+
+var x_ptr: [*]f32 = &x;
+var w_ptr: [*]f32 = &w;
+var b_ptr: [*]f32 = &b;
+var eps_ptr: [*]f32 = &eps;
+var y_ptr: [*]f32 = &y;
+var mean_ptr: [*]f32 = &mean;
+var rstd_ptr: [*]f32 = &rstd;
+
+fn compute() void {
+  // The same lane accumulates across successive blocks.
+  var sums = @zeros([tile]f32);
+  var squares = @zeros([tile]f32);
+  const blocks = (N + tile - 1) / tile;
+  for (@range(i16, blocks)) |block| {
+    for (@range(i16, tile)) |lane| {
+      const i = block * tile + lane;
+      if (i < N) { sums[lane] += x[i]; }
+    }
+  }
+  var total: f32 = 0.0;
+  for (@range(i16, tile)) |lane| { total += sums[lane]; }
+  mean[0] = total / @as(f32, N);
+
+  for (@range(i16, blocks)) |block| {
+    for (@range(i16, tile)) |lane| {
+      const i = block * tile + lane;
+      if (i < N) {
+        const diff = x[i] - mean[0];
+        squares[lane] += diff * diff;
+      }
+    }
+  }
+  total = 0.0;
+  for (@range(i16, tile)) |lane| { total += squares[lane]; }
+  rstd[0] = math.invsqrt_f32(total / @as(f32, N) + eps[0]);
+
+  for (@range(i16, blocks)) |block| {
+    for (@range(i16, tile)) |lane| {
+      const i = block * tile + lane;
+      if (i < N) {
+        y[i] = (x[i] - mean[0]) * rstd[0] * w[i] + b[i];
+      }
+    }
+  }
+  sys_mod.unblock_cmd_stream();
+}
+
+comptime {
+  @export_symbol(x_ptr, "x");
+  @export_symbol(w_ptr, "w");
+  @export_symbol(b_ptr, "b");
+  @export_symbol(eps_ptr, "eps");
+  @export_symbol(y_ptr, "y");
+  @export_symbol(mean_ptr, "mean");
+  @export_symbol(rstd_ptr, "rstd");
+  @export_symbol(compute);
+}

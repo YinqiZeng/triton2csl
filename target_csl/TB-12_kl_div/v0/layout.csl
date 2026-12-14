@@ -1,0 +1,40 @@
+// Copyright 2025 Cerebras Systems.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// Modified 2026 for TB-12_kl_div from SDK gemv-05-multiple-pes.
+
+param M: i16;
+param N: i16;
+param BLOCK_SIZE: i16;
+param log_target: i16;
+
+const width: i16 = M;
+const memcpy = @import_module("<memcpy/get_params>", .{ .width = width, .height = 1 });
+
+layout {
+  @set_rectangle(width, 1);
+  for (@range(i16, width)) |pid| {
+    @set_tile_code(pid, 0, "pe_program.csl", .{
+      .memcpy_params = memcpy.get_params(pid),
+      .N = N,
+      .tile = BLOCK_SIZE,
+      .log_target = log_target,
+    });
+  }
+
+  @export_name("y", [*]f32, true);
+  @export_name("gt", [*]f32, true);
+  @export_name("loss", [*]f32, true);
+  @export_name("compute", fn()void);
+}

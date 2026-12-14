@@ -1,0 +1,65 @@
+// Copyright 2025 Cerebras Systems.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// Modified 2026 for TB-06_rope from SDK gemv-05-multiple-pes.
+
+param memcpy_params;
+param n_qh: i16;
+param n_kh: i16;
+param hd: i16;
+param rd: i16;
+
+const sys_mod = @import_module("<memcpy/memcpy>", memcpy_params);
+
+var q = @zeros([n_qh * hd]f32);
+var k = @zeros([n_kh * hd]f32);
+var cosine = @zeros([rd]f32);
+var sine = @zeros([rd]f32);
+
+var q_ptr: [*]f32 = &q;
+var k_ptr: [*]f32 = &k;
+var cosine_ptr: [*]f32 = &cosine;
+var sine_ptr: [*]f32 = &sine;
+
+fn compute() void {
+  for (@range(i16, n_qh)) |head| {
+    for (@range(i16, rd / 2)) |j| {
+      const lo = head * hd + j;
+      const hi = lo + rd / 2;
+      const first = q[lo];
+      const second = q[hi];
+      q[lo] = first * cosine[j] - second * sine[j];
+      q[hi] = second * cosine[j] + first * sine[j];
+    }
+  }
+  for (@range(i16, n_kh)) |head| {
+    for (@range(i16, rd / 2)) |j| {
+      const lo = head * hd + j;
+      const hi = lo + rd / 2;
+      const first = k[lo];
+      const second = k[hi];
+      k[lo] = first * cosine[j] - second * sine[j];
+      k[hi] = second * cosine[j] + first * sine[j];
+    }
+  }
+  sys_mod.unblock_cmd_stream();
+}
+
+comptime {
+  @export_symbol(q_ptr, "q");
+  @export_symbol(k_ptr, "k");
+  @export_symbol(cosine_ptr, "cosine");
+  @export_symbol(sine_ptr, "sine");
+  @export_symbol(compute);
+}

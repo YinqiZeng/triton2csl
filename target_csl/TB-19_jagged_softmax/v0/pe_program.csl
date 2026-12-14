@@ -1,0 +1,77 @@
+// Copyright 2025 Cerebras Systems.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// Modified 2026 for TB-19_jagged_softmax from SDK gemv-05-multiple-pes.
+
+param memcpy_params;
+param tile: i16;
+param chunk: i16;
+param cols: i16;
+param total_rows: i16;
+param capacity: i16;
+
+const sys_mod = @import_module("<memcpy/memcpy>", memcpy_params);
+const math = @import_module("<math>");
+
+var values = @zeros([total_rows * tile]f32);
+var bounds = @zeros([2]f32);
+var z = @zeros([capacity * tile]f32);
+
+var values_ptr: [*]f32 = &values;
+var bounds_ptr: [*]f32 = &bounds;
+var z_ptr: [*]f32 = &z;
+
+fn compute() void {
+  const first = @as(i16, bounds[0]);
+  const length = @as(i16, bounds[1]) - first;
+  for (@range(i16, cols)) |col| {
+    var peak = math.NEGATIVE_INF_f32;
+    var base: i16 = 0;
+    while (base < length) {
+      for (@range(i16, chunk)) |lane| {
+        const row = base + lane;
+        if (row < length) {
+          const value = values[(first + row) * tile + col];
+          if (value > peak) { peak = value; }
+        }
+      }
+      base += chunk;
+    }
+    var total: f32 = 0.0;
+    base = 0;
+    while (base < length) {
+      for (@range(i16, chunk)) |lane| {
+        const row = base + lane;
+        if (row < length) {
+          const value = math.exp_f32(values[(first + row) * tile + col] - peak);
+          z[row * tile + col] = value;
+          total += value;
+        }
+      }
+      base += chunk;
+    }
+    for (@range(i16, length)) |row| {
+      const i = row * tile + col;
+      z[i] = z[i] / total;
+    }
+  }
+  sys_mod.unblock_cmd_stream();
+}
+
+comptime {
+  @export_symbol(values_ptr, "values");
+  @export_symbol(bounds_ptr, "bounds");
+  @export_symbol(z_ptr, "z");
+  @export_symbol(compute);
+}

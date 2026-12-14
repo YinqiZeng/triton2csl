@@ -1,0 +1,57 @@
+// Copyright 2025 Cerebras Systems.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// Modified 2026 for TB-18_softmax from SDK gemv-05-multiple-pes.
+
+param memcpy_params;
+param rows: i16;
+param rp: i16;
+param N: i16;
+param stride: i16;
+
+const sys_mod = @import_module("<memcpy/memcpy>", memcpy_params);
+const math = @import_module("<math>");
+
+var x = @zeros([rp * stride]f32);
+var y = @zeros([rp * stride]f32);
+
+var x_ptr: [*]f32 = &x;
+var y_ptr: [*]f32 = &y;
+
+fn compute() void {
+  for (@range(i16, rows)) |row| {
+    const start = row * stride;
+    var peak = x[start];
+    for (@range(i16, N)) |col| {
+      if (x[start + col] > peak) { peak = x[start + col]; }
+    }
+    var total: f32 = 0.0;
+    for (@range(i16, N)) |col| {
+      const i = start + col;
+      y[i] = math.exp_f32(x[i] - peak);
+      total += y[i];
+    }
+    for (@range(i16, N)) |col| {
+      const i = start + col;
+      y[i] = y[i] / total;
+    }
+  }
+  sys_mod.unblock_cmd_stream();
+}
+
+comptime {
+  @export_symbol(x_ptr, "x");
+  @export_symbol(y_ptr, "y");
+  @export_symbol(compute);
+}

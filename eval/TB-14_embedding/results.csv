@@ -1,0 +1,5 @@
+version,case,arch,status,sim_cycles,date
+v0,default,wse3,PASS,112059,2026-12-14
+v0,one,wse3,PASS,12824,2026-12-14
+v0,ragged,wse3,PASS,46341,2026-12-14
+v0,small_v,wse3,PASS,21115,2026-12-14
