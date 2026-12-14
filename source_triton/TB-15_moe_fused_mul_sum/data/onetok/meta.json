@@ -1,0 +1,13 @@
+{
+  "params": {
+    "M": 1,
+    "top_k": 2,
+    "K": 200,
+    "has_map": false,
+    "BLOCK_M": 1,
+    "BLOCK_K": 64
+  },
+  "atol": 1e-06,
+  "rtol": 1e-05,
+  "seed": 0
+}

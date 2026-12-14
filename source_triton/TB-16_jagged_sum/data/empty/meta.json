@@ -1,0 +1,16 @@
+{
+  "params": {
+    "lens": [
+      7,
+      0,
+      20,
+      3
+    ],
+    "M": 10,
+    "BLOCK_SIZE_RAGGED": 8,
+    "BLOCK_SIZE_M": 16
+  },
+  "atol": 1e-05,
+  "rtol": 1e-05,
+  "seed": 0
+}

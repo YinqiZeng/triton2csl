@@ -1,0 +1,12 @@
+{
+  "params": {
+    "V": 64,
+    "D": 16,
+    "N": 1,
+    "BLOCK_SIZE_M": 8,
+    "BLOCK_SIZE_N": 16
+  },
+  "atol": 0,
+  "rtol": 0,
+  "seed": 0
+}

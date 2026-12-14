@@ -1,0 +1,11 @@
+{
+  "params": {
+    "S": 8,
+    "D": 200,
+    "XBLOCK": 1,
+    "RBLOCK": 256
+  },
+  "atol": 1e-05,
+  "rtol": 1e-05,
+  "seed": 0
+}

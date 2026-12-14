@@ -1,0 +1,9 @@
+{
+  "params": {
+    "N": 5,
+    "BLOCK_SIZE": 8
+  },
+  "atol": 1e-06,
+  "rtol": 0,
+  "seed": 0
+}

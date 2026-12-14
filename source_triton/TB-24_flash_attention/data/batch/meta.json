@@ -1,0 +1,14 @@
+{
+  "params": {
+    "Z": 2,
+    "H": 2,
+    "N_CTX": 32,
+    "HEAD_DIM": 16,
+    "causal": true,
+    "BLOCK_M": 16,
+    "BLOCK_N": 8
+  },
+  "atol": 1e-05,
+  "rtol": 1e-05,
+  "seed": 0
+}

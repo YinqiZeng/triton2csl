@@ -6,19 +6,23 @@ The source ops come from two repos:
 - **Triton-Puzzles** ([srush/Triton-Puzzles](https://github.com/srush/Triton-Puzzles))
 - **TritonBench operators** ([meta-pytorch/tritonbench](https://github.com/meta-pytorch/tritonbench/tree/main/tritonbench/operators))
 
-Together they give up to ~60 ops. Each op has a Triton version in `source_triton/` and one or more CSL
-versions in `target_csl/`. Both are checked against the same input and expected-output files.
+There are 28 ops so far: 3 from Triton-Puzzles, which also have a CSL version, and 25 from TritonBench, which have
+only the Triton side. `CATALOG.md` lists all 57 TritonBench operators and why each one is in, postponed or left out.
+
+Each op has a Triton version in `source_triton/` and one or more CSL versions in `target_csl/`. Both are checked
+against the same input and expected-output files.
 
 ## Layout
 
 ```
 triton2csl/
 ├── ops.yaml          one entry per op: source, upstream commit, level, status, owner
-├── source_triton/    Triton side: harness.py + one folder per op
+├── CATALOG.md        all 57 TritonBench operators: added, later or left out
+├── source_triton/    Triton side: harness.py, run_all.sh + one folder per op
 │   └── <ID>/         kernel, reference, tests, shared test data
-├── target_csl/       CSL side: csl_harness.py + one folder per op
+├── target_csl/       CSL side: csl_harness.py + one folder per op that has CSL
 │   └── <ID>/         CSL versions (v0, v1, ...) + NOTES.md
-├── eval/             run_op.sh (shared runner) + one folder per op
+├── eval/             run_op.sh (shared runner) + one folder per op that has CSL
 │   └── <ID>/         run.sh, results.csv, REPORT.md (latest result per version x case)
 ├── results/          summary.csv: all ops' results.csv joined (rebuilt, never rerun)
 ├── LICENSE           this repo (Apache-2.0)
@@ -60,7 +64,9 @@ IDs: `TP-xx` for a Triton-Puzzles puzzle (`TP-xx-yy` when one task covers puzzle
 
 ```bash
 source ~/Home/Triton/env.sh
-python source_triton/TP-01-02_constant_add/test.py     # Triton: all cases
+python source_triton/TP-01-02_constant_add/test.py     # Triton: one op, all cases
+source_triton/run_all.sh                                # Triton: every op (about 2 minutes on a CPU)
+source_triton/run_all.sh TB-2                           # Triton: only IDs that contain TB-2
 target_csl/TP-01-02_constant_add/v0/commands.sh p02     # CSL: one case on the simulator
 eval/TP-01-02_constant_add/run.sh                       # eval this op: all versions, all cases
 eval/TP-01-02_constant_add/run.sh -v v0 -c p02   # eval this op: one version, one case
@@ -75,6 +81,9 @@ This repo is licensed under Apache-2.0 (`LICENSE`). It includes code adapted fro
 |---|---|---|
 | [srush/Triton-Puzzles](https://github.com/srush/Triton-Puzzles) (Triton kernels, `TP-*`) | Apache-2.0 | `licenses/LICENSE.Triton-Puzzles` |
 | [meta-pytorch/tritonbench](https://github.com/meta-pytorch/tritonbench) (Triton kernels, `TB-*`) | BSD-3-Clause | `licenses/LICENSE.tritonbench` |
+| [linkedin/Liger-Kernel](https://github.com/linkedin/Liger-Kernel) (kernels of TB-04, 05, 06, 07, 12, 14; TB-13 via TritonBench) | BSD-2-Clause | `licenses/LICENSE.Liger-Kernel` |
+| [vllm-project/vllm](https://github.com/vllm-project/vllm) (kernel of TB-15, via TritonBench) | Apache-2.0 | `licenses/LICENSE.vllm` |
+| [pytorch/pytorch](https://github.com/pytorch/pytorch) (helper functions in TB-11) | BSD-3-Clause | `licenses/LICENSE.pytorch` |
 | [Cerebras sdk-examples](https://github.com/Cerebras/sdk-examples) v2.10.0 (CSL templates) | Apache-2.0 | `licenses/LICENSE.cerebras-sdk-examples` |
 
 Files adapted from these keep the original copyright header and say what was changed.

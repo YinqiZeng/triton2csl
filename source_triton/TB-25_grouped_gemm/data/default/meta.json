@@ -1,0 +1,28 @@
+{
+  "params": {
+    "shapes": [
+      [
+        32,
+        16,
+        32
+      ],
+      [
+        16,
+        32,
+        16
+      ],
+      [
+        48,
+        16,
+        16
+      ]
+    ],
+    "NUM_SMS": 4,
+    "BLOCK_SIZE_M": 16,
+    "BLOCK_SIZE_N": 16,
+    "BLOCK_SIZE_K": 16
+  },
+  "atol": 0.0001,
+  "rtol": 1e-05,
+  "seed": 0
+}

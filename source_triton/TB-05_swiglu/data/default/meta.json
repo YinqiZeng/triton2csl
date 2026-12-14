@@ -1,0 +1,11 @@
+{
+  "params": {
+    "M": 8,
+    "N": 100,
+    "gate_multiplier": 1.0,
+    "BLOCK_SIZE": 128
+  },
+  "atol": 1e-05,
+  "rtol": 1e-05,
+  "seed": 0
+}

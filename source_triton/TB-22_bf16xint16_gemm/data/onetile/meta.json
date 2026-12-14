@@ -1,0 +1,14 @@
+{
+  "params": {
+    "M": 10,
+    "N": 12,
+    "K": 50,
+    "BLOCK_SIZE_M": 16,
+    "BLOCK_SIZE_N": 16,
+    "BLOCK_SIZE_K": 16,
+    "GROUP_SIZE_M": 1
+  },
+  "atol": 1.0,
+  "rtol": 1e-05,
+  "seed": 0
+}

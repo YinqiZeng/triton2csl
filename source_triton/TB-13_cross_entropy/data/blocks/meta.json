@@ -1,0 +1,13 @@
+{
+  "params": {
+    "M": 8,
+    "N": 200,
+    "n_ignore": 0,
+    "label_smoothing": 0.0,
+    "scale": 1.0,
+    "BLOCK_SIZE": 32
+  },
+  "atol": 1e-05,
+  "rtol": 1e-05,
+  "seed": 0
+}

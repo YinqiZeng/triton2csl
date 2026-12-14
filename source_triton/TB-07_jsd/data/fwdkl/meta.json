@@ -1,0 +1,12 @@
+{
+  "params": {
+    "M": 4,
+    "N": 64,
+    "beta": 0.0,
+    "n_ignore": 0,
+    "BLOCK_SIZE": 64
+  },
+  "atol": 1e-06,
+  "rtol": 1e-05,
+  "seed": 0
+}

@@ -1,0 +1,12 @@
+{
+  "params": {
+    "M": 16,
+    "N": 100,
+    "scale": 1.0,
+    "BLOCK_SIZE": 128,
+    "ROWS_PER_PROGRAM": 4
+  },
+  "atol": 1e-06,
+  "rtol": 1e-05,
+  "seed": 0
+}

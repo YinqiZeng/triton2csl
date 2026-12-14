@@ -14,12 +14,13 @@ import os
 import numpy as np
 
 
-def run_cases(op_dir, cases, make_inputs, reference, launch, atol, rtol, seed=0):
+def run_cases(op_dir, cases, make_inputs, reference, launch, atol, rtol, seed=0, ref_params=()):
+    """ref_params: names of case params the reference also needs (e.g. "eps"), passed by keyword."""
     failed = []
     for name, params in cases.items():
         rng = np.random.default_rng(seed)
         inputs = make_inputs(rng, **params)
-        expected = reference(**inputs)
+        expected = reference(**inputs, **{k: params[k] for k in ref_params})
         got = launch(inputs, **params)
         try:
             for k in expected:
