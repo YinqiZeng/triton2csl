@@ -35,4 +35,4 @@ ops:
     status: csl_v0
     owner: {triton: upstream, csl_v0: human+ai}
     cases: [p09, p09_b32, p09_b16, exact, ragged, onecol, tiny, stable]
-    notes: Design by Yinqi (v0_direct/PLAN.md), code by Claude. q sent east along rows, k|v south down columns, online-softmax state merged west->east (template gemv-08-routes-3).
+    notes: Design by Yinqi (v0/PLAN.md), code by Claude. q sent east along rows, k|v south down columns, online-softmax state merged west->east (template gemv-08-routes-3).

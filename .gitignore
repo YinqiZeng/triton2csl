@@ -12,3 +12,8 @@ venv/
 __pycache__/
 *.pyc
 .ipynb_checkpoints/
+wio_flows_tmpdir.*/
+
+# per-pair eval run folders (results.csv and REPORT.md are committed)
+eval/*/runs/
+eval/*/.run.tmp

@@ -1,4 +1,4 @@
-# TP-09 v0_direct: Yinqi's plan, refined (grammar and factual fixes to PLAN.md; PLAN.md is the original)
+# TP-09 v0: Yinqi's plan, refined (grammar and factual fixes to PLAN.md; PLAN.md is the original)
 
 ## layout.csl plan
 ```

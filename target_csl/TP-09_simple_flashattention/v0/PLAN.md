@@ -1,4 +1,4 @@
-# TP-09 v0_direct: Yinqi's plan (pseudocode written before the CSL, kept as written)
+# TP-09 v0: Yinqi's plan (pseudocode written before the CSL, kept as written)
 
 ## layout.csl plan
 ```

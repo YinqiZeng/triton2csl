@@ -51,16 +51,15 @@ ragged rows/columns (`p07`, `ragged`). Padding rows of `z` must stay 0.
 ## Who did what
 
 - Triton: upstream solution (TP-07 cases written 2026-12-08, all 6 pass in the interpreter).
-- CSL v0_direct: AI (Claude), written and verified 2026-12-08.
+- CSL v0: AI (Claude), written and verified 2026-12-08.
 
 ## Versions and results
 
 | Version | Change | wse3: p07 (4x200, 1/32) | wse3: large (32x1000, 8/64) |
 |---|---|---|---|
-| v0_direct | direct mirror of the Triton tiling | 3494 | 36781 |
-| v1_optimized | not started | | |
+| v0 | direct mirror of the Triton tiling | 3494 | 36781 |
 
-Cycles are for the whole simulated run, including memcpy (`results/summary.csv`). All 6 cases pass on
+Cycles are for the whole simulated run, including memcpy (`eval/TP-07_long_sum/REPORT.md`). All 6 cases pass on
 wse3 (SDK 2.10.1); `p07` also passes on wse2. Other wse3 cycle counts: exact 5049, ragged 3617,
 onecol 2899, onerow 5060.
 

@@ -17,19 +17,20 @@ triton2csl/
 ├── source_triton/    Triton side: harness.py + one folder per op
 │   └── <ID>/         kernel, reference, tests, shared test data
 ├── target_csl/       CSL side: csl_harness.py + one folder per op
-│   └── <ID>/         CSL versions (v0_direct, v1_optimized, ...) + NOTES.md
-├── eval/             run every op on the simulator, collect results
-├── results/          summary.csv
+│   └── <ID>/         CSL versions (v0, v1, ...) + NOTES.md
+├── eval/             run_op.sh (shared runner) + one folder per op
+│   └── <ID>/         run.sh, results.csv, REPORT.md (latest result per version x case)
+├── results/          summary.csv: all ops' results.csv joined (rebuilt, never rerun)
 ├── LICENSE           this repo (Apache-2.0)
 └── licenses/         licenses of the upstream code
 ```
 
 CSL versions:
-- `v0_direct`: a working CSL version that **directly mirrors the Triton kernel's tiling**: the Triton grid,
+- `v0`: a working CSL version that **directly mirrors the Triton kernel's tiling**: the Triton grid,
   loop and blocks map one-to-one onto the PE grid. It is correct on every test case, but not tuned.
   "Direct" describes the design, not who wrote it. Who did what is recorded per op (`owner` in
   `ops.yaml`, "Who did what" in `NOTES.md`).
-- `v1_optimized`, ...: later versions that change the design or the per-PE code for speed, each with its
+- `v1`, ...: later versions that change the design or the per-PE code for speed, each with its
   change and cycle counts logged in `NOTES.md`.
 
 IDs: `TP-xx` for a Triton-Puzzles puzzle (`TP-xx-yy` when one task covers puzzles xx to yy), `TB-xx` for TritonBench ops.
@@ -41,6 +42,11 @@ IDs: `TP-xx` for a Triton-Puzzles puzzle (`TP-xx-yy` when one task covers puzzle
    These files are committed, so the CSL side can run without a Triton environment.
 2. `target_csl/<ID>/v*/commands.sh <case> [wse2|wse3]` compiles the CSL with the case's parameters,
    runs it on the simulator, and checks the output against the same `expected.npz`.
+3. `eval/<ID>/run.sh` does step 2 for every version and case of that op only (narrow it with
+   `-v <version>` / `-c <case>`, pick the chip with `-a wse2`, add `--triton` to redo step 1 first).
+   It updates that op's `eval/<ID>/results.csv` and `REPORT.md`; rows it did not run are kept.
+   Logs and compile output go to `eval/<ID>/runs/<version>/<case>/` (not committed).
+   A new op gets its eval folder with `eval/new_op.sh <ID>`.
 
 ## Setup
 
@@ -55,8 +61,10 @@ IDs: `TP-xx` for a Triton-Puzzles puzzle (`TP-xx-yy` when one task covers puzzle
 ```bash
 source ~/Home/Triton/env.sh
 python source_triton/TP-01-02_constant_add/test.py     # Triton: all cases
-target_csl/TP-01-02_constant_add/v0_direct/commands.sh p02     # CSL: one case on the simulator
-eval/run_all.sh wse3                                        # CSL: every op, every case
+target_csl/TP-01-02_constant_add/v0/commands.sh p02     # CSL: one case on the simulator
+eval/TP-01-02_constant_add/run.sh                       # eval this op: all versions, all cases
+eval/TP-01-02_constant_add/run.sh -v v0 -c p02   # eval this op: one version, one case
+eval/run_all.sh                                         # eval every op (each op's run.sh in turn)
 ```
 
 ## License

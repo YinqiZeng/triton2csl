@@ -16,9 +16,10 @@
 # Modified 2026 by Yinqi Zeng: adapted from the Cerebras SDK example gemv-05-multiple-pes
 # (sdk-examples v2.10.0) to translate Triton-Puzzles 1-2 (constant add) for triton2csl.
 
-# Usage: ./commands.sh [case] [arch]    e.g. ./commands.sh p02 wse3   (defaults: p02 wse3)
+# Usage: ./commands.sh [case] [arch] [out-dir]    e.g. ./commands.sh p02 wse3   (defaults: p02 wse3)
 # Cases are the folders in source_triton/TP-01-02_constant_add/data/ (run test.py there first).
-# Compile output and simulator logs go to out_<case>/.
+# Compile output and simulator logs go to out_<case>/ (cslc and cs_python only see the cwd), and are
+# then moved to out-dir if one is given (eval/run_op.sh passes eval/<ID>/runs/<version>/<case>).
 set -e
 cd "$(dirname "$0")"
 CASE=${1:-p02}
@@ -29,6 +30,7 @@ CASE_DIR=../../../source_triton/TP-01-02_constant_add/data/$CASE
 read N0 B0 < <(python3 -c "import json;p=json.load(open('$CASE_DIR/meta.json'))['params'];print(p['N0'],p['B0'])")
 W=$(( (N0 + B0 - 1) / B0 ))
 OUT=out_$CASE
+DEST=${3:+$(realpath -m "$3")}
 
 rm -rf "$OUT"
 cslc --arch=$ARCH ./layout.csl --fabric-dims=$((W+7)),3 \
@@ -39,6 +41,8 @@ cslc --arch=$ARCH ./layout.csl --fabric-dims=$((W+7)),3 \
 HERE=$(pwd); ROOT=$(cd ../../.. && pwd); REL=${HERE#$ROOT/}
 cd "$ROOT"
 rm -rf sim.log sim_stats.json simconfig.json simfab_traces
-cs_python "$REL/run.py" --name "$REL/$OUT" --case-dir "${CASE_DIR#../../../}"
+rc=0; cs_python "$REL/run.py" --name "$REL/$OUT" --case-dir "${CASE_DIR#../../../}" || rc=$?
 # the simulator writes its logs to the cwd; keep them with this case
 mv -f sim.log sim_stats.json simconfig.json simfab_traces "$REL/$OUT"/ 2>/dev/null || true
+if [[ -n $DEST ]]; then rm -rf "$DEST"; mkdir -p "$(dirname "$DEST")"; mv "$REL/$OUT" "$DEST"; fi
+exit $rc

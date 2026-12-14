@@ -53,15 +53,14 @@ Memory per PE (B0 = 64): tile 16 KB + q, kv, state, scratch, z ≈ 4.5 KB.
 ## Who did what
 
 - Triton: puzzle solution (written in the Triton-Puzzles walkthrough); TP-09 cases written 2026-12-08, all 6 pass in the interpreter.
-- CSL v0_direct design (q along the row, k|v down the column, state merge chain): Yinqi, pseudocode kept in `v0_direct/PLAN.md`.
-- CSL v0_direct code: AI (Claude), written and verified 2026-12-09.
+- CSL v0 design (q along the row, k|v down the column, state merge chain): Yinqi, pseudocode kept in `v0/PLAN.md`.
+- CSL v0 code: AI (Claude), written and verified 2026-12-09.
 
 ## Versions and results
 
 | Version | Change | wse3: p09 (200x200, B0 64, 4x4 PEs) |
 |---|---|---|
-| v0_direct | direct mirror of the Triton tiling | 403446 |
-| v1_optimized | not started | |
+| v0 | direct mirror of the Triton tiling | 403446 |
 
 Cycles are for the whole simulated run, including memcpy (`sim_stats.json` → `cycle_count`). All 6
 cases pass on wse3 (SDK 2.10.1). Other wse3 cycle counts: exact 116097, ragged 40768, onecol 20604,
