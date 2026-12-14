@@ -1,0 +1,89 @@
+// Copyright 2025 Cerebras Systems.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// Modified 2026 for TB-25_grouped_gemm from SDK gemv-05-multiple-pes.
+
+param memcpy_params;
+param workers: i16;
+param worker: i16;
+param bm: i16;
+param bn: i16;
+param bk: i16;
+param groups: i16;
+param a_size: i16;
+param b_size: i16;
+param slots: i16;
+
+const sys_mod = @import_module("<memcpy/memcpy>", memcpy_params);
+
+var a = @zeros([a_size]f32);
+var b = @zeros([b_size]f32);
+var shapes = @zeros([3 * groups]f32);
+var c = @zeros([slots * bm * bn]f32);
+
+var a_ptr: [*]f32 = &a;
+var b_ptr: [*]f32 = &b;
+var shapes_ptr: [*]f32 = &shapes;
+var c_ptr: [*]f32 = &c;
+
+// Contiguous output rows and B row segments, following SDK gemm-collectives_2d.
+var b_base = @get_dsd(mem1d_dsd, .{ .tensor_access = |i|{bn} -> b[i] });
+var c_base = @get_dsd(mem1d_dsd, .{ .tensor_access = |i|{bn} -> c[i] });
+
+fn compute() void {
+  var tile = worker;
+  var first: i16 = 0;
+  var a_start: i16 = 0;
+  var b_start: i16 = 0;
+  var out_row = c_base;
+  for (@range(i16, groups)) |g| {
+    const m = @as(i16, shapes[3 * g]);
+    const n = @as(i16, shapes[3 * g + 1]);
+    const k = @as(i16, shapes[3 * g + 2]);
+    const across = n / bn;
+    const end = first + (m / bm) * across;
+    // Keep the global tile index across problem boundaries.
+    while (tile < end) {
+      const local_tile = tile - first;
+      const row0 = (local_tile / across) * bm;
+      const col0 = (local_tile % across) * bn;
+      for (@range(i16, bm)) |row| {
+        const a_row = a_start + (row0 + row) * k;
+        var rhs = @increment_dsd_offset(b_base, b_start + col0, f32);
+        var block: i16 = 0;
+        while (block < k) {
+          for (@range(i16, bk)) |lane| {
+            @fmacs(out_row, out_row, rhs, a[a_row + block + lane]);
+            rhs = @increment_dsd_offset(rhs, n, f32);
+          }
+          block += bk;
+        }
+        out_row = @increment_dsd_offset(out_row, bn, f32);
+      }
+      tile += workers;
+    }
+    first = end;
+    a_start += m * k;
+    b_start += k * n;
+  }
+  sys_mod.unblock_cmd_stream();
+}
+
+comptime {
+  @export_symbol(a_ptr, "a");
+  @export_symbol(b_ptr, "b");
+  @export_symbol(shapes_ptr, "shapes");
+  @export_symbol(c_ptr, "c");
+  @export_symbol(compute);
+}

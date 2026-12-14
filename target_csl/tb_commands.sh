@@ -16,7 +16,21 @@ def blocks(n, b):
     return (n + b - 1) // b
 
 height = 1
-if "lens" in p:
+if "shapes" in p:
+    width = p["NUM_SMS"]
+    bm, bn = p["BLOCK_SIZE_M"], p["BLOCK_SIZE_N"]
+    p["groups"] = len(p["shapes"])
+    p["a_size"] = sum(m*k for m, n, k in p["shapes"])
+    p["b_size"] = sum(k*n for m, n, k in p["shapes"])
+    tiles = sum(blocks(m, bm) * blocks(n, bn) for m, n, k in p["shapes"])
+    p["slots"] = blocks(tiles, width)
+elif "N_CTX" in p:
+    width = blocks(p["N_CTX"], p["BLOCK_M"])
+    height = p["Z"] * p["H"]
+elif "BLOCK_N" in p or "BLOCK_SIZE_K" in p:
+    width = blocks(p["N"], p.get("BLOCK_N", p.get("BLOCK_SIZE_N")))
+    height = blocks(p["M"], p.get("BLOCK_M", p.get("BLOCK_SIZE_M")))
+elif "lens" in p:
     p["batch"] = len(p["lens"])
     p["capacity"] = max(1, max(p["lens"]))
     p["total_rows"] = sum(p["lens"])

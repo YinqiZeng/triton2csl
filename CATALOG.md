@@ -41,7 +41,7 @@ estimate of the CSL difficulty, made before writing any CSL for these ops.
 | [TB-20](source_triton/TB-20_gather_gemv/UPSTREAM.md) | gather_gemv | L3 | Picks 2 of 8 matrices by index, then matrix-vector product. |
 | [TB-21](source_triton/TB-21_gemm/UPSTREAM.md) | gemm | L3 | Matrix multiply, C = A B. |
 | [TB-22](source_triton/TB-22_bf16xint16_gemm/UPSTREAM.md) | bf16xint16_gemm | L3 | TB-21 with int16 weights. The float side is fp32 here (the CPU interpreter cannot do bf16). |
-| [TB-23](source_triton/TB-23_int4_gemm/UPSTREAM.md) | int4_gemm | L3 | TB-21 with weights packed two to a byte, with a scale per group. |
+| [TB-23](source_triton/TB-23_int4_gemm/UPSTREAM.md) | int4_gemm | L3 | TB-21 with two signed int4 weights packed per byte along K. |
 | [TB-24](source_triton/TB-24_flash_attention/UPSTREAM.md) | flash_attention | L3 | Multi-head attention with an optional causal mask. Same online softmax as TP-09. |
 | [TB-25](source_triton/TB-25_grouped_gemm/UPSTREAM.md) | grouped_gemm | L4 | Several multiplies of different sizes shared round-robin by a fixed number of programs. |
 

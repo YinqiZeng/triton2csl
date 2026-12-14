@@ -21,12 +21,15 @@ class Case:
         os.chdir(args.name)
         self.runner = SdkRuntime(".", cmaddr=args.cmaddr, suppress_simfab_trace=True)
 
-    def run(self, width, inputs, outputs, *, height=1, last_only=False, row_stride=None, unpack=None):
+    def run(self, width, inputs, outputs, *, height=1, last_only=False, row_stride=None, unpack=None,
+            int16_inputs=()):
         """Transfer row-major tiles and check all requested device outputs.
 
         Outputs map expected keys to (device symbol, words per PE).
         last_only reads the eastern edge after a fabric reduction. An optional
-        unpack function restores logical row order before padding checks.
+        unpack function restores logical row order before padding checks or
+        returns a dictionary of matrices from a single packed output.
+        int16_inputs lists symbols that receive signed 16-bit words.
         """
         runner = self.runner
         symbols = {name: runner.get_id(name) for name in
@@ -38,16 +41,28 @@ class Case:
         got = {}
         try:
             for name, values in inputs.items():
-                buf = np.array(values, dtype=np.float32, order="C", copy=True).ravel()
+                transfer = options
+                if name in int16_inputs:
+                    # SDK 16-bit transfers read the low half of each host word.
+                    buf = np.asarray(values, dtype=np.int16).view(np.uint16).astype(np.uint32).ravel()
+                    transfer = dict(options, data_type=MemcpyDataType.MEMCPY_16BIT)
+                else:
+                    buf = np.array(values, dtype=np.float32, order="C", copy=True).ravel()
                 assert buf.size % (width * height) == 0
-                runner.memcpy_h2d(symbols[name], buf, 0, 0, width, height, buf.size // (width * height), **options)
+                runner.memcpy_h2d(symbols[name], buf, 0, 0, width, height, buf.size // (width * height), **transfer)
             runner.launch("compute", nonblock=False)
             count = 1 if last_only else width
             for key, (name, size) in outputs.items():
                 buf = np.empty(count * height * size, np.float32)
                 runner.memcpy_d2h(buf, symbols[name], width - count, 0, count, height, size, **options)
                 if unpack is not None:
-                    buf = unpack(buf).ravel()
+                    decoded = unpack(buf)
+                    if isinstance(decoded, dict):
+                        # Grouped GEMM returns multiple matrices in a single symbol.
+                        assert len(outputs) == 1 and decoded.keys() == self.expected.keys()
+                        got.update(decoded)
+                        continue
+                    buf = decoded.ravel()
                 ref = self.expected[key]
                 if ref.ndim == 2 and row_stride is not None:
                     rows = buf.reshape(-1, row_stride)

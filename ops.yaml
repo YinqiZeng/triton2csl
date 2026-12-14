@@ -245,8 +245,8 @@ ops:
     source: tritonbench
     upstream_path: tritonbench/operators/gemm/triton_matmul.py
     level: L3
-    status: triton_ready
-    owner: {triton: upstream}
+    status: csl_v0
+    owner: {triton: upstream, csl_v0: ai}
     cases: [default, exact, ragged, onetile]
     notes: Matrix multiply, C = A B.
 
@@ -255,8 +255,8 @@ ops:
     source: tritonbench
     upstream_path: tritonbench/operators/bf16xint16_gemm/kernel.py
     level: L3
-    status: triton_ready
-    owner: {triton: upstream}
+    status: csl_v0
+    owner: {triton: upstream, csl_v0: ai}
     cases: [default, exact, ragged, onetile]
     notes: TB-21 with int16 weights. The float side is fp32 here (the CPU interpreter cannot do bf16).
 
@@ -265,18 +265,18 @@ ops:
     source: tritonbench
     upstream_path: tritonbench/operators/int4_gemm/kernel.py
     level: L3
-    status: triton_ready
-    owner: {triton: upstream}
+    status: csl_v0
+    owner: {triton: upstream, csl_v0: ai}
     cases: [default, exact, ragged, onetile]
-    notes: TB-21 with weights packed two to a byte, with a scale per group.
+    notes: TB-21 with two signed int4 weights packed per byte along K.
 
   - id: TB-24
     name: flash_attention
     source: tritonbench
     upstream_path: tritonbench/kernels/triton_fused_attention.py
     level: L3
-    status: triton_ready
-    owner: {triton: upstream}
+    status: csl_v0
+    owner: {triton: upstream, csl_v0: ai}
     cases: [default, causal, smalln, batch, oneblk]
     notes: Multi-head attention with an optional causal mask. Same online softmax as TP-09.
 
@@ -285,7 +285,7 @@ ops:
     source: tritonbench
     upstream_path: tritonbench/operators/grouped_gemm/kernels.py
     level: L4
-    status: triton_ready
-    owner: {triton: upstream}
+    status: csl_v0
+    owner: {triton: upstream, csl_v0: ai}
     cases: [default, equal, skewed, single]
     notes: Several multiplies of different sizes shared round-robin by a fixed number of programs.

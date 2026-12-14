@@ -1,0 +1,97 @@
+// Copyright 2025 Cerebras Systems.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// Modified 2026 for TB-24_flash_attention from SDK gemv-08-routes-3.
+
+param memcpy_params;
+param bm: i16;
+param bn: i16;
+param dim: i16;
+param n: i16;
+param causal: i16;
+param start: i16;
+param rows: i16;
+
+const sys_mod = @import_module("<memcpy/memcpy>", memcpy_params);
+const math = @import_module("<math>");
+
+var q = @zeros([bm * dim]f32);
+var k = @zeros([n * dim]f32);
+var v = @zeros([n * dim]f32);
+var o = @zeros([bm * dim]f32);
+
+var q_ptr: [*]f32 = &q;
+var k_ptr: [*]f32 = &k;
+var v_ptr: [*]f32 = &v;
+var o_ptr: [*]f32 = &o;
+
+var logits = @zeros([bn]f32);
+var scores = @get_dsd(mem1d_dsd, .{ .tensor_access = |i|{bn} -> logits[i] });
+var k_base = @get_dsd(mem1d_dsd, .{ .tensor_access = |i|{bn} -> k[i] });
+var v_base = @get_dsd(mem1d_dsd, .{ .tensor_access = |i|{dim} -> v[i] });
+var o_base = @get_dsd(mem1d_dsd, .{ .tensor_access = |i|{dim} -> o[i] });
+
+fn compute() void {
+  const scale = math.invsqrt_f32(@as(f32, dim));
+  var acc = o_base;
+  for (@range(i16, rows)) |row| {
+    var peak = math.NEGATIVE_INF_f32;
+    var denom: f32 = 0.0;
+    var keys = k_base;
+    var values = v_base;
+    for (@range(i16, n / bn)) |block| {
+      const first = block * bn;
+      if ((causal == 0) or (first <= start + row)) {
+        // K is blocked as [block, head dimension, key lane].
+        @fmuls(scores, keys, q[row * dim]);
+        keys = @increment_dsd_offset(keys, bn, f32);
+        for (@range(i16, dim - 1)) |d| {
+          @fmacs(scores, scores, keys, q[row * dim + d + 1]);
+          keys = @increment_dsd_offset(keys, bn, f32);
+        }
+        var next_peak = peak;
+        for (@range(i16, bn)) |j| {
+          if ((causal == 0) or (first + j <= start + row)) {
+            logits[j] = logits[j] * scale;
+            if (logits[j] > next_peak) { next_peak = logits[j]; }
+          }
+        }
+        // Bring both previous sums into the new maximum's scale.
+        const alpha = math.exp_f32(peak - next_peak);
+        @fmuls(acc, acc, alpha);
+        denom = denom * alpha;
+        peak = next_peak;
+        for (@range(i16, bn)) |j| {
+          if ((causal == 0) or (first + j <= start + row)) {
+            const weight = math.exp_f32(logits[j] - peak);
+            denom += weight;
+            @fmacs(acc, acc, values, weight);
+          }
+          values = @increment_dsd_offset(values, dim, f32);
+        }
+      }
+    }
+    @fmuls(acc, acc, 1.0 / denom);
+    acc = @increment_dsd_offset(acc, dim, f32);
+  }
+  sys_mod.unblock_cmd_stream();
+}
+
+comptime {
+  @export_symbol(q_ptr, "q");
+  @export_symbol(k_ptr, "k");
+  @export_symbol(v_ptr, "v");
+  @export_symbol(o_ptr, "o");
+  @export_symbol(compute);
+}

@@ -1,0 +1,53 @@
+// Copyright 2025 Cerebras Systems.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// Modified 2026 for TB-24_flash_attention from SDK gemv-08-routes-3.
+
+param Z: i16;
+param H: i16;
+param N_CTX: i16;
+param HEAD_DIM: i16;
+param causal: i16;
+param BLOCK_M: i16;
+param BLOCK_N: i16;
+
+const width: i16 = (N_CTX + BLOCK_M - 1) / BLOCK_M;
+const height: i16 = Z * H;
+const memcpy = @import_module("<memcpy/get_params>", .{ .width = width, .height = height });
+
+layout {
+  @set_rectangle(width, height);
+  for (@range(i16, height)) |py| {
+    for (@range(i16, width)) |pid| {
+      var rows: i16 = N_CTX - pid * BLOCK_M;
+      if (rows > BLOCK_M) { rows = BLOCK_M; }
+      @set_tile_code(pid, py, "pe_program.csl", .{
+        .memcpy_params = memcpy.get_params(pid),
+        .bm = BLOCK_M,
+        .bn = BLOCK_N,
+        .dim = HEAD_DIM,
+        .n = N_CTX,
+        .causal = causal,
+        .start = pid * BLOCK_M,
+        .rows = rows,
+      });
+    }
+  }
+
+  @export_name("q", [*]f32, true);
+  @export_name("k", [*]f32, true);
+  @export_name("v", [*]f32, true);
+  @export_name("o", [*]f32, true);
+  @export_name("compute", fn()void);
+}
